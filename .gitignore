@@ -1,0 +1,39 @@
+# Python
+__pycache__/
+*.py[cod]
+*$py.class
+*.so
+.Python
+.venv/
+venv/
+ENV/
+env/
+
+# Local databases & runtime data
+data/wellness_chatbot.db
+data/*.db
+data/raw/
+data/processed/
+*.sqlite
+*.sqlite3
+
+# Large model checkpoints (keep trained Bi-LSTM checkpoint & eval artifacts, ignore large transformer weights)
+models/checkpoints/*.pt
+!models/checkpoints/bilstm_emotion.pt
+models/checkpoints/*.bin
+models/checkpoints/*.safetensors
+models/emotion_transformer/*.bin
+models/emotion_transformer/*.safetensors
+
+# Environment & credentials
+.env
+.env.local
+*firebase*adminsdk*.json
+serviceAccountKey.json
+
+# Notebooks & IDE
+.ipynb_checkpoints/
+.vscode/
+.idea/
+.pytest_cache/
+*.log

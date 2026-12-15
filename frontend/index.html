@@ -1,0 +1,312 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>MindCare AI — Emotional Intelligence Mental Wellness Chatbot</title>
+  <link rel="stylesheet" href="/static/styles.css" />
+</head>
+<body>
+  <div class="app-shell">
+    <!-- Left Sidebar: Navigation, Chat History & User Profile -->
+    <aside class="sidebar">
+      <div class="brand">
+        <div class="brand-icon" aria-hidden="true">♡</div>
+        <div>
+          <h1>MindCare AI</h1>
+          <p>Emotional Intelligence Support</p>
+        </div>
+      </div>
+
+      <button id="newChatBtn" class="btn-primary full-width">+ New Wellness Chat</button>
+
+      <nav class="nav-tabs" aria-label="Main sections">
+        <button class="nav-tab active" data-view="chatView">Chat Companion</button>
+        <button class="nav-tab" data-view="analyticsView">Analytics &amp; Mood Trends</button>
+        <button class="nav-tab" data-view="wellnessView">Wellness Toolkit</button>
+        <button class="nav-tab" data-view="modelView">DL Model &amp; Metrics</button>
+      </nav>
+
+      <div class="sidebar-section">
+        <div class="section-header">
+          <span>Chat History</span>
+          <span id="historyCount" class="pill-count">0</span>
+        </div>
+        <div id="conversationList" class="conversation-list"></div>
+      </div>
+
+      <div class="profile-card">
+        <div class="profile-meta">
+          <div class="avatar" id="profileAvatar">F</div>
+          <div>
+            <strong id="profileNameDisplay">Friend</strong>
+            <small id="profileToneDisplay">Tone: Empathetic</small>
+          </div>
+        </div>
+        <button id="openProfileBtn" class="btn-ghost btn-sm">Preferences</button>
+      </div>
+    </aside>
+
+    <!-- Main Workspace -->
+    <main class="workspace">
+      <header class="topbar">
+        <div>
+          <h2 id="activeViewTitle">Emotional Wellness Companion</h2>
+          <p id="modelStatusSubtitle" class="muted">Initializing deep learning pipeline...</p>
+        </div>
+        <div class="topbar-actions">
+          <button id="quickCheckinBtn" class="btn-secondary">+ Quick Mood Log</button>
+          <button id="crisisHelpBtn" class="btn-danger-outline">Crisis Helplines</button>
+        </div>
+      </header>
+
+      <div class="safety-notice">
+        Supplementary AI mental wellness tool — detects emotional context and offers supportive resources, not clinical diagnosis or therapy.
+      </div>
+
+      <!-- View 1: Chat Companion -->
+      <section id="chatView" class="view active">
+        <div id="crisisBanner" class="crisis-banner hidden" role="alert">
+          <div>
+            <strong>Support Is Available Right Now</strong>
+            <p id="crisisAdvisoryText"></p>
+            <div id="crisisHelplineList" class="helpline-chips"></div>
+          </div>
+        </div>
+
+        <div id="chatMessages" class="chat-messages"></div>
+
+        <div class="quick-prompts">
+          <button class="chip-prompt" data-text="I feel stressed and overwhelmed.">I feel stressed &amp; overwhelmed</button>
+          <button class="chip-prompt" data-text="My heart is racing and I am anxious about tomorrow.">Anxious about tomorrow</button>
+          <button class="chip-prompt" data-text="Can we do a guided breathing exercise?">Guided breathing</button>
+          <button class="chip-prompt" data-text="I feel really happy and proud of my progress today!">Feeling happy today</button>
+        </div>
+
+        <form id="chatForm" class="composer">
+          <button type="button" id="voiceBtn" class="btn-icon" title="Voice input (Speech-to-Text)" aria-label="Voice input">
+            🎙️
+          </button>
+          <textarea
+            id="messageInput"
+            rows="1"
+            placeholder="Share how you are feeling right now..."
+            required
+          ></textarea>
+          <button type="submit" id="sendBtn" class="btn-primary">Send</button>
+        </form>
+      </section>
+
+      <!-- View 2: Analytics & Insights -->
+      <section id="analyticsView" class="view">
+        <div class="kpi-grid">
+          <article class="kpi-card">
+            <span class="kpi-label">Total Mood Logs</span>
+            <strong id="kpiCheckins" class="kpi-value">0</strong>
+          </article>
+          <article class="kpi-card">
+            <span class="kpi-label">Dominant Emotion</span>
+            <strong id="kpiDominant" class="kpi-value">Neutral</strong>
+          </article>
+          <article class="kpi-card">
+            <span class="kpi-label">Avg Sentiment Polarity</span>
+            <strong id="kpiPolarity" class="kpi-value">0.00</strong>
+          </article>
+          <article class="kpi-card">
+            <span class="kpi-label">Risk Alerts Flagged</span>
+            <strong id="kpiRiskCount" class="kpi-value">0</strong>
+          </article>
+        </div>
+
+        <div class="analytics-grid">
+          <article class="panel wide">
+            <div class="panel-header">
+              <h3>Mood &amp; Polarity Trends</h3>
+              <span id="trendDirectionBadge" class="badge">Steady</span>
+            </div>
+            <div id="moodTrendChart" class="chart-container"></div>
+          </article>
+
+          <article class="panel">
+            <div class="panel-header">
+              <h3>Emotion Distribution</h3>
+            </div>
+            <div id="emotionDistributionList" class="distribution-list"></div>
+          </article>
+
+          <article class="panel">
+            <div class="panel-header">
+              <h3>Sentiment Breakdown</h3>
+            </div>
+            <div id="sentimentDistributionList" class="distribution-list"></div>
+          </article>
+
+          <article class="panel">
+            <div class="panel-header">
+              <h3>Wellness Insights</h3>
+            </div>
+            <ul id="wellnessInsightsList" class="insights-list"></ul>
+          </article>
+
+          <article class="panel">
+            <div class="panel-header">
+              <h3>Risk Detection Alerts &amp; Feedback Loop</h3>
+              <button id="exportFeedbackBtn" class="btn-ghost btn-sm">Export Feedback JSON</button>
+            </div>
+            <div id="feedbackStatsLine" class="muted small-gap"></div>
+            <div id="riskAlertsList" class="alerts-list"></div>
+          </article>
+        </div>
+      </section>
+
+      <!-- View 3: Wellness Toolkit -->
+      <section id="wellnessView" class="view">
+        <div class="wellness-grid">
+          <article class="panel breathing-panel">
+            <div class="panel-header">
+              <h3>Interactive Guided Breathing</h3>
+              <select id="breathingSelect" aria-label="Select breathing exercise"></select>
+            </div>
+            <p id="breathingDescription" class="muted"></p>
+            <div class="breathing-stage">
+              <div id="breathingCircle" class="breathing-circle">
+                <span id="breathingPhaseLabel">Ready</span>
+                <strong id="breathingSeconds">4s</strong>
+              </div>
+            </div>
+            <div class="breathing-controls">
+              <button id="startBreathingBtn" class="btn-primary">Start Guided Session</button>
+              <button id="stopBreathingBtn" class="btn-ghost">Stop</button>
+            </div>
+          </article>
+
+          <article class="panel">
+            <div class="panel-header">
+              <h3>Positive Affirmations</h3>
+              <select id="affirmationEmotionFilter" aria-label="Filter affirmation by emotion">
+                <option value="Anxiety">Anxiety</option>
+                <option value="Stress">Stress</option>
+                <option value="Sad">Sad</option>
+                <option value="Angry">Angry</option>
+                <option value="Fear">Fear</option>
+                <option value="Happy">Happy</option>
+                <option value="Neutral">Neutral</option>
+              </select>
+            </div>
+            <div id="affirmationCards" class="stack-list"></div>
+          </article>
+
+          <article class="panel wide">
+            <div class="panel-header">
+              <h3>Stress Relief &amp; Grounding Techniques</h3>
+            </div>
+            <div id="stressTipsGrid" class="tips-grid"></div>
+          </article>
+
+          <article class="panel wide">
+            <div class="panel-header">
+              <h3>24/7 Crisis Support &amp; Helplines</h3>
+            </div>
+            <div id="toolkitHelplines" class="tips-grid"></div>
+          </article>
+        </div>
+      </section>
+
+      <!-- View 4: Deep Learning Architecture & Evaluation -->
+      <section id="modelView" class="view">
+        <div class="analytics-grid">
+          <article class="panel wide">
+            <div class="panel-header">
+              <h3>System Pipeline Architecture</h3>
+            </div>
+            <div class="pipeline-flow">
+              <div class="flow-step"><strong>1. Input</strong><span>Text / Voice</span></div>
+              <div class="flow-arrow">→</div>
+              <div class="flow-step"><strong>2. NLP Processing</strong><span>Cleaning, Contractions, Negation-Safe Tokens</span></div>
+              <div class="flow-arrow">→</div>
+              <div class="flow-step"><strong>3. Emotion &amp; Sentiment</strong><span>Transformer / Bi-LSTM (7 Emotions + 3 Sentiments)</span></div>
+              <div class="flow-arrow">→</div>
+              <div class="flow-step"><strong>4. Response &amp; Risk</strong><span>Intent + Context History + Safety Check</span></div>
+              <div class="flow-arrow">→</div>
+              <div class="flow-step"><strong>5. Storage &amp; Feedback</strong><span>SQLite/Firebase + Mood Trends + Continuous Learning</span></div>
+            </div>
+          </article>
+
+          <article class="panel wide">
+            <div class="panel-header">
+              <h3>Comparative Model Evaluation (GoEmotions / Wellness Benchmark)</h3>
+              <span id="bestModelBadge" class="badge">Loading...</span>
+            </div>
+            <div id="benchmarkTableWrap" class="table-wrap"></div>
+            <div id="benchmarkPlotsWrap" class="analytics-grid" style="margin-top:16px;"></div>
+          </article>
+        </div>
+      </section>
+    </main>
+  </div>
+
+  <!-- Profile Preferences Modal -->
+  <div id="profileModal" class="modal hidden" role="dialog" aria-modal="true" aria-labelledby="profileModalTitle">
+    <div class="modal-card">
+      <div class="modal-header">
+        <h3 id="profileModalTitle">User Profile &amp; Preferences</h3>
+        <button id="closeProfileModal" class="btn-ghost btn-sm">✕</button>
+      </div>
+      <form id="profileForm" class="modal-form">
+        <label>
+          Display Name
+          <input type="text" id="profileNameInput" required maxlength="60" />
+        </label>
+        <label>
+          Preferred Support Style
+          <select id="profileToneInput">
+            <option value="empathetic">Empathetic &amp; Reflective</option>
+            <option value="actionable">Action-Oriented (Practical Steps)</option>
+            <option value="mindful">Mindfulness &amp; Affirmation Focus</option>
+          </select>
+        </label>
+        <label>
+          Personal Wellness Goal
+          <textarea id="profileGoalInput" rows="2" maxlength="240"></textarea>
+        </label>
+        <div class="modal-actions">
+          <button type="submit" class="btn-primary">Save Preferences</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <!-- Quick Mood Check-in Modal -->
+  <div id="moodModal" class="modal hidden" role="dialog" aria-modal="true" aria-labelledby="moodModalTitle">
+    <div class="modal-card">
+      <div class="modal-header">
+        <h3 id="moodModalTitle">Quick Mood Check-In</h3>
+        <button id="closeMoodModal" class="btn-ghost btn-sm">✕</button>
+      </div>
+      <form id="moodForm" class="modal-form">
+        <label>
+          Current Emotion
+          <select id="moodEmotionInput">
+            <option value="Happy">Happy</option>
+            <option value="Neutral">Neutral</option>
+            <option value="Stress">Stress</option>
+            <option value="Anxiety">Anxiety</option>
+            <option value="Sad">Sad</option>
+            <option value="Angry">Angry</option>
+            <option value="Fear">Fear</option>
+          </select>
+        </label>
+        <label>
+          Optional Note
+          <textarea id="moodNoteInput" rows="2" placeholder="What is influencing your mood right now?"></textarea>
+        </label>
+        <div class="modal-actions">
+          <button type="submit" class="btn-primary">Log Mood</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <script src="/static/app.js"></script>
+</body>
+</html>
