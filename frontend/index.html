@@ -50,9 +50,12 @@
     <!-- Main Workspace -->
     <main class="workspace">
       <header class="topbar">
-        <div>
-          <h2 id="activeViewTitle">Emotional Wellness Companion</h2>
-          <p id="modelStatusSubtitle" class="muted">Initializing deep learning pipeline...</p>
+        <div class="topbar-title-wrap">
+          <button id="mobileMenuBtn" class="btn-icon mobile-menu-btn" aria-label="Toggle navigation">☰</button>
+          <div>
+            <h2 id="activeViewTitle">Emotional Wellness Companion</h2>
+            <p id="modelStatusSubtitle" class="muted">Initializing deep learning pipeline...</p>
+          </div>
         </div>
         <div class="topbar-actions">
           <button id="quickCheckinBtn" class="btn-secondary">+ Quick Mood Log</button>
@@ -131,6 +134,7 @@
             <div class="panel-header">
               <h3>Emotion Distribution</h3>
             </div>
+            <div id="emotionDonutWrap" class="donut-layout"></div>
             <div id="emotionDistributionList" class="distribution-list"></div>
           </article>
 
@@ -145,15 +149,20 @@
             <div class="panel-header">
               <h3>Wellness Insights</h3>
             </div>
+            <div id="wellnessChartWrap" class="small-gap"></div>
             <ul id="wellnessInsightsList" class="insights-list"></ul>
           </article>
 
           <article class="panel">
             <div class="panel-header">
               <h3>Risk Detection Alerts &amp; Feedback Loop</h3>
-              <button id="exportFeedbackBtn" class="btn-ghost btn-sm">Export Feedback JSON</button>
+              <div style="display:flex;gap:6px;flex-wrap:wrap;">
+                <button id="retrainFeedbackBtn" class="btn-secondary btn-sm">Apply Feedback (Continuous Learning)</button>
+                <button id="exportFeedbackBtn" class="btn-ghost btn-sm">Export JSON</button>
+              </div>
             </div>
             <div id="feedbackStatsLine" class="muted small-gap"></div>
+            <div id="retrainStatusLine" class="muted small-gap"></div>
             <div id="riskAlertsList" class="alerts-list"></div>
           </article>
         </div>
@@ -217,18 +226,24 @@
         <div class="analytics-grid">
           <article class="panel wide">
             <div class="panel-header">
-              <h3>System Pipeline Architecture</h3>
+              <h3>System Architecture Flow &amp; Key Benefits</h3>
             </div>
             <div class="pipeline-flow">
-              <div class="flow-step"><strong>1. Input</strong><span>Text / Voice</span></div>
+              <div class="flow-step"><strong>1. User Input</strong><span>Text / Voice + Chat History</span></div>
               <div class="flow-arrow">→</div>
-              <div class="flow-step"><strong>2. NLP Processing</strong><span>Cleaning, Contractions, Negation-Safe Tokens</span></div>
+              <div class="flow-step"><strong>2. NLP Processing</strong><span>Cleaning, Tokenization, Sentence Embedding, Transformer Encoder</span></div>
               <div class="flow-arrow">→</div>
-              <div class="flow-step"><strong>3. Emotion &amp; Sentiment</strong><span>Transformer / Bi-LSTM (7 Emotions + 3 Sentiments)</span></div>
+              <div class="flow-step"><strong>3. Emotion Detection</strong><span>7 Emotions + Negative/Neutral/Positive Sentiment</span></div>
               <div class="flow-arrow">→</div>
-              <div class="flow-step"><strong>4. Response &amp; Risk</strong><span>Intent + Context History + Safety Check</span></div>
+              <div class="flow-step"><strong>4. Response Generation</strong><span>Intent Recognition + Context-Aware Decoder</span></div>
               <div class="flow-arrow">→</div>
-              <div class="flow-step"><strong>5. Storage &amp; Feedback</strong><span>SQLite/Firebase + Mood Trends + Continuous Learning</span></div>
+              <div class="flow-step"><strong>5. Wellness &amp; Feedback</strong><span>Tips, Breathing, Crisis Helplines + Continuous Learning</span></div>
+            </div>
+            <div class="benefits-grid" style="margin-top:14px;">
+              <div class="benefit-pill">✓ Understands user emotions across 7 affective states</div>
+              <div class="benefit-pill">✓ Available 24/7 for immediate empathetic support</div>
+              <div class="benefit-pill">✓ Personalized stress relief &amp; guided breathing tools</div>
+              <div class="benefit-pill">✓ Continuous mood tracking &amp; crisis risk detection</div>
             </div>
           </article>
 

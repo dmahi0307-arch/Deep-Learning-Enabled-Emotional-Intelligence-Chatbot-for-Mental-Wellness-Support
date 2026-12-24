@@ -103,6 +103,15 @@ class WellnessDatabase:
                     comment TEXT,
                     created_at TEXT NOT NULL
                 );
+
+                CREATE TABLE IF NOT EXISTS continuous_learning_runs (
+                    id INTEGER PRIMARY KEY AUTOINCREMENT,
+                    samples_used INTEGER NOT NULL,
+                    initial_loss REAL NOT NULL,
+                    final_loss REAL NOT NULL,
+                    model_backend TEXT NOT NULL,
+                    created_at TEXT NOT NULL
+                );
                 """
             )
             existing = conn.execute(
@@ -383,5 +392,37 @@ class WellnessDatabase:
         with self._connect() as conn:
             rows = conn.execute(
                 "SELECT * FROM feedback ORDER BY created_at DESC LIMIT ?", (limit,)
+            ).fetchall()
+            return [dict(r) for r in rows]
+
+    # ---- Continuous Learning Logs ----
+    def log_continuous_learning(
+        self,
+        *,
+        samples_used: int,
+        initial_loss: float,
+        final_loss: float,
+        model_backend: str,
+    ) -> dict[str, Any]:
+        now = _utc_now()
+        with self._connect() as conn:
+            cur = conn.execute(
+                """
+                INSERT INTO continuous_learning_runs (
+                    samples_used, initial_loss, final_loss, model_backend, created_at
+                ) VALUES (?, ?, ?, ?, ?)
+                """,
+                (samples_used, initial_loss, final_loss, model_backend, now),
+            )
+            row = conn.execute(
+                "SELECT * FROM continuous_learning_runs WHERE id = ?", (cur.lastrowid,)
+            ).fetchone()
+            return dict(row)
+
+    def list_continuous_learning_runs(self, limit: int = 20) -> list[dict[str, Any]]:
+        with self._connect() as conn:
+            rows = conn.execute(
+                "SELECT * FROM continuous_learning_runs ORDER BY created_at DESC LIMIT ?",
+                (limit,),
             ).fetchall()
             return [dict(r) for r in rows]

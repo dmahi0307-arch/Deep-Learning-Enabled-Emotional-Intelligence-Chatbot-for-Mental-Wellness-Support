@@ -24,9 +24,11 @@ from backend.config import BASE_DIR, CRISIS_HELPLINES, EMOTION_COLORS, EMOTION_L
 from backend.ml.emotion_classifier import EmotionClassifier
 from backend.ml.safety import assess_risk
 from backend.ml.sentiment_analyzer import SentimentAnalyzer
+from backend.nlp.embeddings import SentenceEmbedder
 from backend.nlp.preprocessor import preprocess_text
 from backend.storage.database import WellnessDatabase
 from backend.storage.firebase_sync import sync_mood_event_to_firebase
+from ml.retrain_from_feedback import retrain_from_feedback_db
 
 FRONTEND_DIR = BASE_DIR / "frontend"
 
@@ -67,16 +69,25 @@ class FeedbackRequest(BaseModel):
 class ChatbotServiceContainer:
     """Dependency container allowing clean testing with isolated databases."""
 
-    def __init__(self, db_path: Path | None = None) -> None:
+    def __init__(
+        self,
+        db_path: Path | None = None,
+        feedback_ckpt_path: Path | None = None,
+    ) -> None:
         self.db = WellnessDatabase(db_path=db_path)
+        self.feedback_ckpt_path = feedback_ckpt_path
         self.emotion_classifier = EmotionClassifier()
         self.sentiment_analyzer = SentimentAnalyzer()
+        self.sentence_embedder = SentenceEmbedder()
         self.response_generator = ContextAwareResponseGenerator()
         # Warm up active model checkpoint at startup so first API request is instant
         _ = self.emotion_classifier.backend_name
 
 
-def create_app(db_path: Path | None = None) -> FastAPI:
+def create_app(
+    db_path: Path | None = None,
+    feedback_ckpt_path: Path | None = None,
+) -> FastAPI:
     """Create and configure the FastAPI application instance."""
     app = FastAPI(
         title="Deep Learning-Enabled Emotional Intelligence Chatbot",
@@ -90,7 +101,7 @@ def create_app(db_path: Path | None = None) -> FastAPI:
         allow_headers=["*"],
     )
 
-    services = ChatbotServiceContainer(db_path=db_path)
+    services = ChatbotServiceContainer(db_path=db_path, feedback_ckpt_path=feedback_ckpt_path)
     app.state.services = services
 
     @app.get("/api/health")
@@ -180,10 +191,22 @@ def create_app(db_path: Path | None = None) -> FastAPI:
         history = services.db.get_messages(conv_id)
         profile = services.db.get_profile(user_id=payload.user_id)
 
-        # Layer 2: NLP Processing
+        # Layer 2: NLP Processing & Sentence Embedding
         prep = preprocess_text(payload.message)
         if not prep.cleaned_text:
             raise HTTPException(status_code=422, detail="Message must contain analyzable text.")
+
+        prev_user_text = next(
+            (str(m["text"]) for m in reversed(history) if m.get("role") == "user" and m.get("text")),
+            None,
+        )
+        embedding_res = services.sentence_embedder.embed(
+            payload.message,
+            preprocessed=prep,
+            neural_bundle=services.emotion_classifier.active_neural_bundle,
+            backend_label=services.emotion_classifier.backend_name,
+            previous_text=prev_user_text,
+        )
 
         # Layer 3: Emotion Detection + Sentiment Analysis + Risk Screening
         emotion_pred = services.emotion_classifier.predict(payload.message, preprocessed=prep)
@@ -264,6 +287,7 @@ def create_app(db_path: Path | None = None) -> FastAPI:
             "user_message": user_msg,
             "assistant_message": bot_msg,
             "nlp": prep.to_dict(),
+            "embedding": embedding_res.to_summary(),
             "emotion": emotion_pred.to_dict(),
             "sentiment": sentiment_pred.to_dict(),
             "intent": intent,
@@ -329,6 +353,15 @@ def create_app(db_path: Path | None = None) -> FastAPI:
             if row.get("user_text")
         ]
         return JSONResponse(content={"count": len(training_pairs), "samples": training_pairs})
+
+    @app.post("/api/feedback/retrain")
+    def trigger_continuous_learning() -> dict[str, Any]:
+        result = retrain_from_feedback_db(
+            db=services.db, ckpt_path=services.feedback_ckpt_path
+        )
+        if result.get("updated") and services.feedback_ckpt_path is None:
+            result["active_backend"] = services.emotion_classifier.reload()
+        return result
 
     @app.get("/api/analytics/overview")
     def analytics_overview(user_id: str = Query(default="default")) -> dict[str, Any]:

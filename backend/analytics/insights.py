@@ -103,6 +103,7 @@ def build_analytics_overview(db: WellnessDatabase, user_id: str = "default") -> 
 
     positive_fb = sum(1 for f in feedback_rows if int(f["rating"]) > 0)
     negative_fb = sum(1 for f in feedback_rows if int(f["rating"]) < 0)
+    cl_runs = db.list_continuous_learning_runs(limit=10)
 
     return {
         "summary": {
@@ -123,5 +124,6 @@ def build_analytics_overview(db: WellnessDatabase, user_id: str = "default") -> 
             "thumbs_up": positive_fb,
             "thumbs_down": negative_fb,
             "recent": feedback_rows[:10],
+            "continuous_learning_runs": cl_runs,
         },
     }

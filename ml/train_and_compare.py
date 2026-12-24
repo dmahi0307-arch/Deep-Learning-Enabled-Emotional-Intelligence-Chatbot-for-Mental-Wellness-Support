@@ -36,7 +36,12 @@ if str(ROOT_DIR) not in sys.path:
 from backend.config import EMOTION_LABELS
 from backend.nlp.preprocessor import preprocess_text
 from ml.dataset import TokenizedEmotionDataset, load_goemotions_splits
-from ml.models import BiLSTMEmotionClassifier, LSTMEmotionClassifier, Vocabulary
+from ml.models import (
+    BiLSTMEmotionClassifier,
+    LSTMEmotionClassifier,
+    TransformerEncoderClassifier,
+    Vocabulary,
+)
 
 
 def _set_seed(seed: int = 42) -> None:
@@ -94,6 +99,7 @@ def train_torch_classifier(
     save_path: Path | None = None,
     vocab: Vocabulary | None = None,
     max_len: int = 64,
+    arch: str = "bilstm",
 ) -> dict[str, Any]:
     """Train a PyTorch sequence model with best-val-loss checkpointing and test evaluation."""
     start = time.perf_counter()
@@ -146,6 +152,10 @@ def train_torch_classifier(
         if val_loss < best_val_loss:
             best_val_loss = val_loss
             best_state = {k: v.cpu().clone() for k, v in model.state_dict().items()}
+        print(
+            f"[{model_name}] epoch {epoch}/{epochs} | train_loss={train_loss:.4f} | val_loss={val_loss:.4f} | val_acc={val_acc:.2%}",
+            flush=True,
+        )
 
     model.load_state_dict(best_state)
     model.eval()
@@ -166,12 +176,15 @@ def train_torch_classifier(
         save_path.parent.mkdir(parents=True, exist_ok=True)
         torch.save(
             {
+                "arch": arch,
                 "model_state_dict": best_state,
                 "vocab": vocab.to_dict(),
                 "labels": list(EMOTION_LABELS),
                 "max_len": max_len,
                 "embed_dim": 128,
                 "hidden_dim": 128,
+                "num_heads": 4,
+                "ff_dim": 256,
                 "num_layers": 2,
             },
             save_path,
@@ -415,10 +428,34 @@ def main() -> None:
         save_path=bilstm_ckpt,
         vocab=vocab,
         max_len=max_len,
+        arch="bilstm",
     )
     results.append(bilstm_metrics)
 
-    # 4. Optional Fine-Tuned Transformer (DistilBERT / BERT)
+    # 4. PyTorch Multi-Head Transformer Encoder (Context Understanding)
+    tf_enc_model = TransformerEncoderClassifier(
+        vocab_size=len(vocab),
+        num_classes=len(EMOTION_LABELS),
+        max_len=max_len,
+    )
+    tf_enc_ckpt = ROOT_DIR / "models" / "checkpoints" / "transformer_encoder_emotion.pt"
+    tf_enc_metrics = train_torch_classifier(
+        model_name="Transformer Encoder",
+        model=tf_enc_model,
+        train_loader=train_loader,
+        val_loader=val_loader,
+        test_loader=test_loader,
+        class_weights=class_weights,
+        epochs=args.epochs,
+        lr=1e-3,
+        save_path=tf_enc_ckpt,
+        vocab=vocab,
+        max_len=max_len,
+        arch="transformer_encoder",
+    )
+    results.append(tf_enc_metrics)
+
+    # 5. Optional Fine-Tuned Pretrained Transformer (DistilBERT / BERT)
     if args.train_transformer:
         tf_metrics = train_transformer_classifier(
             train_texts=train_texts,

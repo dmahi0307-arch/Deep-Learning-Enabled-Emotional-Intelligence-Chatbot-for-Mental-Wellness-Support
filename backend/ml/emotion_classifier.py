@@ -140,24 +140,39 @@ class EmotionClassifier:
                 self._hf_pipeline = None
         return False
 
-    def _try_load_bilstm(self) -> bool:
-        ckpt_path: Path = settings.local_bilstm_path
+    def _try_load_pytorch_checkpoint(self, ckpt_path: Path, backend_name: str) -> bool:
         if not ckpt_path.exists():
             return False
         try:
             import torch
-            from ml.models import BiLSTMEmotionClassifier, Vocabulary
+            from ml.models import (
+                BiLSTMEmotionClassifier,
+                TransformerEncoderClassifier,
+                Vocabulary,
+            )
 
             checkpoint = torch.load(ckpt_path, map_location="cpu", weights_only=False)
             vocab = Vocabulary.from_dict(checkpoint["vocab"])
             labels = tuple(checkpoint["labels"])
-            model = BiLSTMEmotionClassifier(
-                vocab_size=len(vocab),
-                num_classes=len(labels),
-                embed_dim=int(checkpoint.get("embed_dim", 128)),
-                hidden_dim=int(checkpoint.get("hidden_dim", 128)),
-                num_layers=int(checkpoint.get("num_layers", 2)),
-            )
+            arch = checkpoint.get("arch", "bilstm")
+            if arch == "transformer_encoder":
+                model = TransformerEncoderClassifier(
+                    vocab_size=len(vocab),
+                    num_classes=len(labels),
+                    embed_dim=int(checkpoint.get("embed_dim", 128)),
+                    num_heads=int(checkpoint.get("num_heads", 4)),
+                    num_layers=int(checkpoint.get("num_layers", 2)),
+                    ff_dim=int(checkpoint.get("ff_dim", 256)),
+                    max_len=int(checkpoint.get("max_len", 64)),
+                )
+            else:
+                model = BiLSTMEmotionClassifier(
+                    vocab_size=len(vocab),
+                    num_classes=len(labels),
+                    embed_dim=int(checkpoint.get("embed_dim", 128)),
+                    hidden_dim=int(checkpoint.get("hidden_dim", 128)),
+                    num_layers=int(checkpoint.get("num_layers", 2)),
+                )
             model.load_state_dict(checkpoint["model_state_dict"])
             model.eval()
             self._bilstm_bundle = {
@@ -165,8 +180,10 @@ class EmotionClassifier:
                 "vocab": vocab,
                 "labels": labels,
                 "max_len": int(checkpoint.get("max_len", 64)),
+                "ckpt_path": ckpt_path,
+                "arch": arch,
             }
-            self._active_backend = "pytorch-bilstm-attention"
+            self._active_backend = backend_name
             return True
         except Exception:
             self._bilstm_bundle = None
@@ -180,11 +197,29 @@ class EmotionClassifier:
             self._active_backend = "contextual-hybrid"
             return
         if settings.model_backend == "bilstm":
-            if self._try_load_bilstm():
+            if self._try_load_pytorch_checkpoint(settings.local_bilstm_path, "pytorch-bilstm-attention"):
                 return
         if self._try_load_transformer():
             return
-        self._try_load_bilstm()
+        if self._try_load_pytorch_checkpoint(
+            settings.local_transformer_encoder_path, "pytorch-transformer-encoder"
+        ):
+            return
+        self._try_load_pytorch_checkpoint(settings.local_bilstm_path, "pytorch-bilstm-attention")
+
+    def reload(self) -> str:
+        """Reload model weights from disk (used after continuous learning updates)."""
+        self._hf_pipeline = None
+        self._bilstm_bundle = None
+        self._active_backend = "contextual-hybrid"
+        self._initialized = False
+        self._ensure_loaded()
+        return self._active_backend
+
+    @property
+    def active_neural_bundle(self) -> dict[str, Any] | None:
+        self._ensure_loaded()
+        return self._bilstm_bundle
 
     def _contextual_scores(self, prep: PreprocessedText) -> dict[str, float]:
         logits: dict[str, float] = {label: 0.05 for label in EMOTION_LABELS}
@@ -314,7 +349,7 @@ class EmotionClassifier:
         if self._bilstm_bundle is not None:
             bi_scores = self._predict_bilstm(prep)
             if bi_scores is not None:
-                return self._finalize_blend(bi_scores, contextual, prep, base_model_weight=0.75)
+                return self._finalize_blend(bi_scores, contextual, prep, base_model_weight=0.62)
 
         best = max(contextual, key=contextual.get)  # type: ignore[arg-type]
         return EmotionPrediction(

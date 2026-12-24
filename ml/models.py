@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 from collections import Counter
+import math
 from typing import Iterable
 
 import torch
@@ -158,11 +159,88 @@ class BiLSTMEmotionClassifier(nn.Module):
             nn.Linear(hidden_dim, num_classes),
         )
 
-    def forward(self, input_ids: torch.Tensor) -> torch.Tensor:
+    def encode_sequence(self, input_ids: torch.Tensor) -> torch.Tensor:
+        """Extract contextual sentence embeddings prior to the classification layer."""
         mask = input_ids != Vocabulary.PAD_IDX
         embedded = self.embed_drop(self.embedding(input_ids))
         outputs, _ = self.bilstm(embedded)
         attn_vec = self.attention(outputs, mask)
         mean_vec = _masked_mean_pool(outputs, mask)
-        combined = torch.cat([attn_vec, mean_vec], dim=1)
+        return torch.cat([attn_vec, mean_vec], dim=1)
+
+    def forward(self, input_ids: torch.Tensor) -> torch.Tensor:
+        combined = self.encode_sequence(input_ids)
+        return self.head(combined)
+
+
+class SinusoidalPositionalEncoding(nn.Module):
+    """Fixed sinusoidal positional encodings for Transformer Encoder token sequences."""
+
+    def __init__(self, d_model: int, max_len: int = 256) -> None:
+        super().__init__()
+        pe = torch.zeros(max_len, d_model)
+        position = torch.arange(0, max_len, dtype=torch.float).unsqueeze(1)
+        div_term = torch.exp(
+            torch.arange(0, d_model, 2, dtype=torch.float) * (-math.log(10000.0) / d_model)
+        )
+        pe[:, 0::2] = torch.sin(position * div_term)
+        pe[:, 1::2] = torch.cos(position * div_term)
+        self.register_buffer("pe", pe.unsqueeze(0))
+
+    def forward(self, x: torch.Tensor) -> torch.Tensor:
+        return x + self.pe[:, : x.size(1), :]
+
+
+class TransformerEncoderClassifier(nn.Module):
+    """Multi-head self-attention Transformer Encoder for contextual emotion recognition."""
+
+    def __init__(
+        self,
+        vocab_size: int,
+        num_classes: int,
+        embed_dim: int = 128,
+        num_heads: int = 4,
+        num_layers: int = 2,
+        ff_dim: int = 256,
+        dropout: float = 0.25,
+        max_len: int = 128,
+    ) -> None:
+        super().__init__()
+        self.embedding = nn.Embedding(vocab_size, embed_dim, padding_idx=Vocabulary.PAD_IDX)
+        self.pos_encoding = SinusoidalPositionalEncoding(embed_dim, max_len=max_len)
+        self.embed_drop = nn.Dropout(dropout)
+        encoder_layer = nn.TransformerEncoderLayer(
+            d_model=embed_dim,
+            nhead=num_heads,
+            dim_feedforward=ff_dim,
+            dropout=dropout,
+            activation="gelu",
+            batch_first=True,
+            norm_first=True,
+        )
+        self.encoder = nn.TransformerEncoder(
+            encoder_layer, num_layers=num_layers, enable_nested_tensor=False
+        )
+        self.attention = AdditiveAttention(embed_dim)
+        self.head = nn.Sequential(
+            nn.LayerNorm(embed_dim * 2),
+            nn.Linear(embed_dim * 2, embed_dim),
+            nn.GELU(),
+            nn.Dropout(dropout),
+            nn.Linear(embed_dim, num_classes),
+        )
+
+    def encode_sequence(self, input_ids: torch.Tensor) -> torch.Tensor:
+        """Extract contextual Transformer sentence embedding."""
+        pad_mask = input_ids == Vocabulary.PAD_IDX
+        valid_mask = ~pad_mask
+        x = self.pos_encoding(self.embedding(input_ids))
+        x = self.embed_drop(x)
+        encoded = self.encoder(x, src_key_padding_mask=pad_mask)
+        attn_vec = self.attention(encoded, valid_mask)
+        mean_vec = _masked_mean_pool(encoded, valid_mask)
+        return torch.cat([attn_vec, mean_vec], dim=1)
+
+    def forward(self, input_ids: torch.Tensor) -> torch.Tensor:
+        combined = self.encode_sequence(input_ids)
         return self.head(combined)

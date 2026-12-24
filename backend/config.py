@@ -94,9 +94,14 @@ class Settings:
     local_transformer_dir: Path = BASE_DIR / os.getenv(
         "LOCAL_TRANSFORMER_DIR", "models/emotion_transformer"
     )
+    local_transformer_encoder_path: Path = BASE_DIR / os.getenv(
+        "LOCAL_TRANSFORMER_ENCODER_PATH", "models/checkpoints/transformer_encoder_emotion.pt"
+    )
     local_bilstm_path: Path = BASE_DIR / os.getenv(
         "LOCAL_BILSTM_PATH", "models/checkpoints/bilstm_emotion.pt"
     )
+    enable_hf_decoder: bool = os.getenv("ENABLE_HF_DECODER", "false").lower() == "true"
+    hf_decoder_model: str = os.getenv("HF_DECODER_MODEL", "google/flan-t5-small")
     firebase_db_url: str = os.getenv("FIREBASE_DB_URL", "").strip()
     firebase_auth_token: str = os.getenv("FIREBASE_AUTH_TOKEN", "").strip()
     gemini_api_key: str = os.getenv("GEMINI_API_KEY", "").strip()

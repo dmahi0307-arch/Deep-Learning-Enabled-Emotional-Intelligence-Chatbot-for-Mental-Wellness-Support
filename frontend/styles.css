@@ -788,6 +788,93 @@ th {
   display: none !important;
 }
 
+.topbar-title-wrap {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+
+.mobile-menu-btn {
+  display: none;
+}
+
+.sentiment-meter {
+  margin-top: 6px;
+  width: min(320px, 100%);
+}
+
+.sentiment-labels {
+  display: flex;
+  justify-content: space-between;
+  font-size: 0.72rem;
+  color: var(--muted);
+  margin-bottom: 3px;
+}
+
+.sentiment-track {
+  position: relative;
+  height: 8px;
+  border-radius: 999px;
+  background: linear-gradient(90deg, #ef4444 0%, #eab308 50%, #22c55e 100%);
+}
+
+.sentiment-dot {
+  position: absolute;
+  top: 50%;
+  width: 14px;
+  height: 14px;
+  border-radius: 50%;
+  background: #ffffff;
+  border: 3px solid #162a2c;
+  transform: translate(-50%, -50%);
+}
+
+.pipeline-drawer {
+  margin-top: 6px;
+  background: #f8fafc;
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  padding: 6px 10px;
+  font-size: 0.78rem;
+  width: 100%;
+}
+
+.pipeline-drawer summary {
+  cursor: pointer;
+  font-weight: 600;
+  color: var(--primary);
+}
+
+.pipeline-grid {
+  margin-top: 8px;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.donut-layout {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  margin-bottom: 10px;
+}
+
+.benefits-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
+  gap: 10px;
+}
+
+.benefit-pill {
+  background: #f0fdf4;
+  border: 1px solid #bbf7d0;
+  color: #166534;
+  border-radius: 10px;
+  padding: 8px 12px;
+  font-size: 0.84rem;
+  font-weight: 600;
+}
+
 @media (max-width: 900px) {
   .app-shell {
     grid-template-columns: 1fr;
@@ -797,9 +884,19 @@ th {
     overflow: auto;
   }
 
+  .mobile-menu-btn {
+    display: inline-grid;
+    place-items: center;
+  }
+
   .sidebar {
+    display: none;
     border-right: none;
     border-bottom: 1px solid var(--border);
+  }
+
+  .sidebar.mobile-open {
+    display: flex;
   }
 
   .kpi-grid {

@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 from dataclasses import dataclass
+from typing import Any
 
 from backend.chatbot.wellness import WellnessRecommendation
 from backend.config import settings
@@ -84,6 +85,11 @@ class GeneratedResponse:
 class ContextAwareResponseGenerator:
     """Synthesizes empathetic, context-aware wellness responses using history & profile."""
 
+    def __init__(self) -> None:
+        self._decoder_tokenizer: Any = None
+        self._decoder_model: Any = None
+        self._decoder_attempted = False
+
     def _build_context_note(
         self,
         history: list[dict[str, object]],
@@ -156,6 +162,50 @@ class ContextAwareResponseGenerator:
             return None
         return None
 
+    def _try_transformer_decoder(
+        self,
+        user_message: str,
+        emotion_pred: EmotionPrediction,
+        sentiment_pred: SentimentPrediction,
+        intent: str,
+        history: list[dict[str, object]],
+        profile: dict[str, object],
+    ) -> str | None:
+        """Optional local HuggingFace Seq2Seq Transformer Decoder (e.g. Flan-T5)."""
+        if not settings.enable_hf_decoder:
+            return None
+        try:
+            if not self._decoder_attempted:
+                self._decoder_attempted = True
+                from transformers import AutoModelForSeq2SeqLM, AutoTokenizer
+
+                self._decoder_tokenizer = AutoTokenizer.from_pretrained(settings.hf_decoder_model)
+                self._decoder_model = AutoModelForSeq2SeqLM.from_pretrained(settings.hf_decoder_model)
+                self._decoder_model.eval()
+            if self._decoder_model is None or self._decoder_tokenizer is None:
+                return None
+
+            import torch
+
+            recent = " | ".join(
+                f"{m.get('role', 'user')}: {m.get('text', '')}" for m in history[-4:]
+            )
+            prompt = (
+                "Respond warmly and empathetically as a non-clinical mental wellness companion. "
+                f"Detected emotion: {emotion_pred.emotion}. Sentiment: {sentiment_pred.sentiment}. "
+                f"Intent: {intent}. Tone: {profile.get('preferred_tone', 'empathetic')}. "
+                f"Context: {recent}. User says: {user_message}"
+            )
+            inputs = self._decoder_tokenizer(prompt, return_tensors="pt", truncation=True, max_length=256)
+            with torch.no_grad():
+                out_ids = self._decoder_model.generate(
+                    **inputs, max_new_tokens=96, do_sample=True, temperature=0.7, top_p=0.9
+                )
+            text = self._decoder_tokenizer.decode(out_ids[0], skip_special_tokens=True).strip()
+            return text if len(text) >= 12 else None
+        except Exception:
+            return None
+
     def generate(
         self,
         user_message: str,
@@ -191,6 +241,17 @@ class ContextAwareResponseGenerator:
         )
         if llm_reply:
             return GeneratedResponse(reply_text=llm_reply, generator_mode="gemini-context-decoder")
+
+        decoder_reply = self._try_transformer_decoder(
+            user_message=user_message,
+            emotion_pred=emotion_pred,
+            sentiment_pred=sentiment_pred,
+            intent=intent,
+            history=history,
+            profile=profile,
+        )
+        if decoder_reply:
+            return GeneratedResponse(reply_text=decoder_reply, generator_mode="hf-transformer-decoder")
 
         turn_idx = len(history) // 2
         user_name = str(profile.get("display_name") or "Friend")

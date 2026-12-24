@@ -1,5 +1,7 @@
 """Unit tests for Emotion Classifier, Sentiment Analyzer, Intent Detection, and Response Generation."""
 
+import torch
+
 from backend.chatbot.intent import detect_intent
 from backend.chatbot.response_generator import ContextAwareResponseGenerator
 from backend.chatbot.wellness import recommend_wellness
@@ -7,6 +9,7 @@ from backend.ml.emotion_classifier import EmotionClassifier
 from backend.ml.safety import assess_risk
 from backend.ml.sentiment_analyzer import SentimentAnalyzer
 from backend.nlp.preprocessor import preprocess_text
+from ml.models import TransformerEncoderClassifier
 
 
 def test_emotion_and_sentiment_detect_stress_and_negative() -> None:
@@ -70,3 +73,12 @@ def test_intent_and_response_generation_pipeline() -> None:
         profile={"display_name": "Asha", "preferred_tone": "empathetic"},
     )
     assert "breathing" in reply.reply_text.lower() or "exhale" in reply.reply_text.lower()
+
+
+def test_transformer_encoder_classifier_forward_and_embeddings() -> None:
+    model = TransformerEncoderClassifier(vocab_size=120, num_classes=7, embed_dim=64, num_heads=4, num_layers=2, ff_dim=128)
+    ids = torch.tensor([[2, 5, 8, 0, 0], [3, 4, 9, 10, 0]], dtype=torch.long)
+    emb = model.encode_sequence(ids)
+    logits = model(ids)
+    assert emb.shape == (2, 128)
+    assert logits.shape == (2, 7)

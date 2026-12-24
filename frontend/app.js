@@ -135,7 +135,7 @@ function renderWelcomeMessage() {
   `;
 }
 
-function appendMessageNode(msg) {
+function appendMessageNode(msg, extras = {}) {
   const row = document.createElement("div");
   row.className = `msg-row ${msg.role}`;
 
@@ -148,6 +148,8 @@ function appendMessageNode(msg) {
     const emoColor = EMOTION_COLORS[msg.emotion] || "#0f766e";
     const confPct = Math.round((msg.emotion_confidence || 0) * 100);
     const sent = msg.sentiment || "Neutral";
+    const polarity = Number(msg.polarity_score ?? 0);
+    const markerPct = Math.max(4, Math.min(96, ((polarity + 1) / 2) * 100));
 
     const strip = document.createElement("div");
     strip.className = "telemetry-strip";
@@ -157,6 +159,42 @@ function appendMessageNode(msg) {
       ${msg.intent ? `<span class="badge">Intent: ${escapeHtml(msg.intent.replace(/_/g, " "))}</span>` : ""}
     `;
     row.appendChild(strip);
+
+    const meter = document.createElement("div");
+    meter.className = "sentiment-meter";
+    meter.innerHTML = `
+      <div class="sentiment-labels"><span>Negative</span><span>Neutral (${polarity.toFixed(2)})</span><span>Positive</span></div>
+      <div class="sentiment-track"><span class="sentiment-dot" style="left:${markerPct.toFixed(1)}%;"></span></div>
+    `;
+    row.appendChild(meter);
+
+    const emotionScores = msg.emotion_scores || extras.emotion?.scores;
+    const nlpInfo = extras.nlp;
+    const embInfo = extras.embedding;
+    if (emotionScores || nlpInfo || embInfo) {
+      const drawer = document.createElement("details");
+      drawer.className = "pipeline-drawer";
+      const scoreBars = emotionScores
+        ? Object.entries(emotionScores)
+            .sort((a, b) => b[1] - a[1])
+            .map(([lbl, val]) => {
+              const p = Math.round(val * 100);
+              const c = EMOTION_COLORS[lbl] || "#0f766e";
+              return `<div class="bar-row"><span>${escapeHtml(lbl)}</span><div class="bar-track"><div class="bar-fill" style="width:${p}%;background:${c};"></div></div><span>${p}%</span></div>`;
+            })
+            .join("")
+        : "";
+      drawer.innerHTML = `
+        <summary>Inspect NLP, Embeddings &amp; 7-Class Deep Learning Scores</summary>
+        <div class="pipeline-grid">
+          ${msg.model_used ? `<div><strong>Model Pipeline:</strong> ${escapeHtml(msg.model_used)}</div>` : ""}
+          ${nlpInfo ? `<div><strong>Cleaned Text:</strong> ${escapeHtml(nlpInfo.cleaned_text)} · <strong>Tokens:</strong> ${nlpInfo.tokens.length} (${nlpInfo.negation_count} negations)</div>` : ""}
+          ${embInfo ? `<div><strong>Sentence Embedding:</strong> ${embInfo.dimension}-D (${escapeHtml(embInfo.backend)})${embInfo.context_similarity !== null ? ` · <strong>Context Cosine Sim:</strong> ${embInfo.context_similarity}` : ""}</div>` : ""}
+          ${scoreBars}
+        </div>
+      `;
+      row.appendChild(drawer);
+    }
 
     if (msg.wellness) {
       const wCard = document.createElement("div");
@@ -267,7 +305,11 @@ async function sendMessage(text) {
   }
 
   appendMessageNode(res.user_message);
-  appendMessageNode(res.assistant_message);
+  appendMessageNode(res.assistant_message, {
+    nlp: res.nlp,
+    embedding: res.embedding,
+    emotion: res.emotion,
+  });
   updateCrisisBanner(res.risk);
   el("chatMessages").scrollTop = el("chatMessages").scrollHeight;
   el("sendBtn").disabled = false;
@@ -316,6 +358,62 @@ function renderMoodTrendSvg(trends) {
   `;
 }
 
+function renderEmotionDonutSvg(distribution) {
+  const wrap = el("emotionDonutWrap");
+  const total = (distribution || []).reduce((acc, item) => acc + item.count, 0);
+  if (!total) {
+    wrap.innerHTML = '<p class="muted">No emotion samples logged yet.</p>';
+    return;
+  }
+  const r = 48;
+  const cx = 64;
+  const cy = 64;
+  const circ = 2 * Math.PI * r;
+  let offset = 0;
+  const slices = distribution
+    .filter((d) => d.count > 0)
+    .map((d) => {
+      const frac = d.count / total;
+      const len = frac * circ;
+      const color = EMOTION_COLORS[d.emotion] || "#0f766e";
+      const seg = `<circle cx="${cx}" cy="${cy}" r="${r}" fill="transparent" stroke="${color}" stroke-width="20" stroke-dasharray="${len.toFixed(2)} ${(circ - len).toFixed(2)}" stroke-dashoffset="${(-offset).toFixed(2)}" transform="rotate(-90 ${cx} ${cy})"><title>${escapeHtml(d.emotion)}: ${d.count} (${Math.round(frac * 100)}%)</title></circle>`;
+      offset += len;
+      return seg;
+    })
+    .join("");
+  wrap.innerHTML = `
+    <svg width="136" height="136" viewBox="0 0 128 128" role="img" aria-label="Emotion Distribution Donut Chart">
+      ${slices}
+      <text x="${cx}" y="${cy + 4}" text-anchor="middle" font-size="13" font-weight="700" fill="#162a2c">${total} logs</text>
+    </svg>
+  `;
+}
+
+function renderWellnessInsightsChart(distribution) {
+  const wrap = el("wellnessChartWrap");
+  const items = (distribution || []).slice(0, 7);
+  const maxVal = Math.max(1, ...items.map((i) => i.count));
+  const w = 320;
+  const h = 110;
+  const barW = 30;
+  const gap = 14;
+  const bars = items
+    .map((item, idx) => {
+      const bh = Math.max(4, Math.round((item.count / maxVal) * 68));
+      const x = 14 + idx * (barW + gap);
+      const y = 80 - bh;
+      const color = EMOTION_COLORS[item.emotion] || "#0f766e";
+      return `
+        <rect x="${x}" y="${y}" width="${barW}" height="${bh}" rx="4" fill="${color}">
+          <title>${escapeHtml(item.emotion)}: ${item.count}</title>
+        </rect>
+        <text x="${x + barW / 2}" y="96" text-anchor="middle" font-size="9" fill="#587073">${escapeHtml(item.emotion.slice(0, 4))}</text>
+      `;
+    })
+    .join("");
+  wrap.innerHTML = `<svg viewBox="0 0 ${w} ${h}" width="100%" height="108" role="img" aria-label="Wellness Emotion Frequency Bar Chart">${bars}</svg>`;
+}
+
 async function loadAnalytics() {
   const data = await api("/api/analytics/overview");
   const s = data.summary;
@@ -328,6 +426,8 @@ async function loadAnalytics() {
   el("trendDirectionBadge").textContent = dirLabels[s.trend_direction] || "Steady";
 
   renderMoodTrendSvg(data.mood_trends || []);
+  renderEmotionDonutSvg(data.emotion_distribution || []);
+  renderWellnessInsightsChart(data.emotion_distribution || []);
 
   const totalEmo = Math.max(1, (data.emotion_distribution || []).reduce((acc, x) => acc + x.count, 0));
   el("emotionDistributionList").innerHTML = (data.emotion_distribution || [])
@@ -364,7 +464,14 @@ async function loadAnalytics() {
     .join("");
 
   const fb = data.feedback_summary || {};
-  el("feedbackStatsLine").textContent = `Feedback Loop: ${fb.thumbs_up || 0} Helpful 👍 · ${fb.thumbs_down || 0} Needs Work 👎`;
+  const clCount = (fb.continuous_learning_runs || []).length;
+  el("feedbackStatsLine").textContent = `Feedback Loop: ${fb.thumbs_up || 0} Helpful 👍 · ${fb.thumbs_down || 0} Needs Work 👎 · ${clCount} model update(s)`;
+  if (clCount > 0) {
+    const latest = fb.continuous_learning_runs[0];
+    el("retrainStatusLine").textContent = `Last update (${latest.model_backend}): ${latest.samples_used} samples, loss ${latest.initial_loss} → ${latest.final_loss}`;
+  } else {
+    el("retrainStatusLine").textContent = "Collect 2+ 👍/👎 feedback entries to trigger live incremental fine-tuning.";
+  }
 
   const alerts = data.risk_alerts || [];
   el("riskAlertsList").innerHTML = alerts.length
@@ -548,8 +655,15 @@ function setupVoiceInput() {
 }
 
 function bindEvents() {
+  el("mobileMenuBtn").addEventListener("click", () => {
+    document.querySelector(".sidebar").classList.toggle("mobile-open");
+  });
+
   document.querySelectorAll(".nav-tab").forEach((btn) => {
-    btn.addEventListener("click", () => switchView(btn.dataset.view));
+    btn.addEventListener("click", () => {
+      document.querySelector(".sidebar").classList.remove("mobile-open");
+      switchView(btn.dataset.view);
+    });
   });
 
   el("newChatBtn").addEventListener("click", async () => {
@@ -616,6 +730,24 @@ function bindEvents() {
   el("affirmationEmotionFilter").addEventListener("change", renderAffirmations);
   el("startBreathingBtn").addEventListener("click", startBreathing);
   el("stopBreathingBtn").addEventListener("click", stopBreathing);
+
+  el("retrainFeedbackBtn").addEventListener("click", async () => {
+    const btn = el("retrainFeedbackBtn");
+    btn.disabled = true;
+    btn.textContent = "Updating model...";
+    try {
+      const res = await api("/api/feedback/retrain", { method: "POST" });
+      if (res.updated) {
+        el("retrainStatusLine").textContent = `Model updated (${res.arch}) with ${res.samples_used} samples · loss ${res.initial_loss} → ${res.final_loss}`;
+        await loadHealth();
+      } else {
+        el("retrainStatusLine").textContent = res.reason || "Not enough labeled feedback yet.";
+      }
+    } finally {
+      btn.disabled = false;
+      btn.textContent = "Apply Feedback (Continuous Learning)";
+    }
+  });
 
   el("exportFeedbackBtn").addEventListener("click", async () => {
     const data = await api("/api/feedback/export");
