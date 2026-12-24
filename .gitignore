@@ -10,8 +10,8 @@ ENV/
 env/
 
 # Local databases & runtime data
-data/wellness_chatbot.db
 data/*.db
+!data/wellness_chatbot.db
 data/raw/
 data/processed/
 *.sqlite

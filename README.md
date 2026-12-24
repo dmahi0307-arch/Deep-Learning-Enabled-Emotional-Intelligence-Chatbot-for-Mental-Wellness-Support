@@ -54,11 +54,15 @@ User Input (Text / Voice) + Chat History Display
 │   │   └── response_generator.py # Multi-turn context-aware & Transformer Decoder response engine
 │   ├── storage/
 │   │   ├── database.py          # SQLite persistence (profiles, chats, mood logs, feedback, CL runs)
-│   │   └── firebase_sync.py     # Optional Firebase Realtime DB mood mirror
+│   │   ├── firebase_sync.py     # Optional Firebase Realtime DB mood mirror
+│   │   └── seed.py              # Sample wellness conversations, mood logs, and feedback seeder
 │   └── analytics/insights.py    # Mood trends, distributions, insights, risk alerts
+├── data/
+│   ├── datasets/                # Processed GoEmotions train/val/test & curated wellness CSVs
+│   └── wellness_chatbot.db      # Pre-seeded SQLite database ready for immediate dashboard preview
 ├── ml/
 │   ├── label_mapping.py         # GoEmotions 28-label -> 7 Wellness Emotions & 3 Sentiments
-│   ├── dataset.py               # GoEmotions loader, data audit, strict train/val/test split
+│   ├── dataset.py               # GoEmotions / CSV loader, data audit, strict train/val/test split
 │   ├── models.py                # PyTorch Vocabulary, LSTM, Attention Bi-LSTM, Transformer Encoder
 │   ├── train_and_compare.py     # Comparative evaluation (TF-IDF, LSTM, Bi-LSTM, Transformer Encoder)
 │   └── retrain_from_feedback.py # Continuous learning fine-tuning from user feedback
@@ -71,7 +75,8 @@ User Input (Text / Voice) + Chat History Display
 ├── tests/
 │   ├── test_nlp_and_safety.py
 │   ├── test_models_and_chatbot.py
-│   └── test_api_and_storage.py
+│   ├── test_api_and_storage.py
+│   └── test_dataset_and_seeding.py
 ├── requirements.txt
 └── .env.example
 ```
@@ -91,7 +96,15 @@ python -m venv .venv
 pip install -r requirements.txt
 ```
 
-### 2. Train & Benchmark the Deep Learning Models (Optional before first run)
+### 2. Datasets & Pre-Seeded Database
+Clean, deduplicated CSV datasets live in `data/datasets/` (`goemotions_wellness_{train,val,test}.csv` and `curated_wellness_samples.csv`), and a pre-seeded SQLite database is included at `data/wellness_chatbot.db`.
+To re-export CSVs or reset and re-seed the database:
+```bash
+python -m ml.dataset --export
+python -m backend.storage.seed --force
+```
+
+### 3. Train & Benchmark the Deep Learning Models (Optional before first run)
 Run the comparative training pipeline (loads Google **GoEmotions** via HuggingFace `datasets`, or falls back to the built-in curated wellness dataset offline, trains TF-IDF, PyTorch LSTM, and PyTorch Attention Bi-LSTM, saves `models/checkpoints/bilstm_emotion.pt`, and generates evaluation plots):
 ```bash
 # Fast benchmark run
@@ -101,13 +114,13 @@ python ml/train_and_compare.py --mode quick --epochs 12
 python ml/train_and_compare.py --mode full --epochs 15 --train-transformer
 ```
 
-### 3. Launch the Web Application
+### 4. Launch the Web Application
 ```bash
 uvicorn backend.main:app --host 127.0.0.1 --port 8000 --reload
 ```
 Open **http://127.0.0.1:8000** in your browser.
 
-### 4. Run Automated Tests
+### 5. Run Automated Tests
 ```bash
 pytest -v
 ```

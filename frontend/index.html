@@ -125,7 +125,10 @@
           <article class="panel wide">
             <div class="panel-header">
               <h3>Mood &amp; Polarity Trends</h3>
-              <span id="trendDirectionBadge" class="badge">Steady</span>
+              <div style="display:flex;gap:8px;align-items:center;">
+                <button id="loadDemoDataBtn" class="btn-ghost btn-sm">Load Sample Data</button>
+                <span id="trendDirectionBadge" class="badge">Steady</span>
+              </div>
             </div>
             <div id="moodTrendChart" class="chart-container"></div>
           </article>

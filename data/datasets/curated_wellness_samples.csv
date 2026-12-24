@@ -1,0 +1,71 @@
+text,emotion,sentiment,emotion_id,sentiment_id
+I feel really peaceful and grateful for how today went.,Happy,Positive,0,0
+I finally finished my project and I am so proud of myself!,Happy,Positive,0,0
+Talking with my friend made me smile and feel hopeful again.,Happy,Positive,0,0
+"I woke up feeling refreshed, energized, and optimistic.",Happy,Positive,0,0
+"Good news today, everything worked out way better than expected!",Happy,Positive,0,0
+I am genuinely happy and proud of the progress I have made this week.,Happy,Positive,0,0
+Meditation really lifted my mood and I feel calm and joyful.,Happy,Positive,0,0
+"Thank you so much for listening, that really brightened my day.",Happy,Positive,0,0
+"I am feeling confident, loved, and content right now.",Happy,Positive,0,0
+Had a wonderful walk outside and my spirits are super high!,Happy,Positive,0,0
+"I feel empty and lonely today, like nobody really understands me.",Sad,Negative,1,2
+I have been crying on and off all afternoon and feel heartbroken.,Sad,Negative,1,2
+Nothing brings me joy anymore and everything feels heavy.,Sad,Negative,1,2
+I miss how things used to be and feel deeply disappointed.,Sad,Negative,1,2
+"I am not happy at all today, just feeling down and defeated.",Sad,Negative,1,2
+It hurts so much when I try my best and still fall short.,Sad,Negative,1,2
+I feel left out and discouraged about my future.,Sad,Negative,1,2
+Lately I wake up feeling hopeless and full of sorrow.,Sad,Negative,1,2
+Grief comes in waves and today it feels really hard to bear.,Sad,Negative,1,2
+I feel miserable and tired of pretending I am okay.,Sad,Negative,1,2
+I am furious about how unfairly they treated me at work!,Angry,Negative,2,2
+Everything is irritating me right now and I want to scream.,Angry,Negative,2,2
+Why do people keep ignoring boundaries? It makes me so mad!,Angry,Negative,2,2
+I am sick and tired of being blamed for things I did not do.,Angry,Negative,2,2
+"That comment made my blood boil, I am completely enraged.",Angry,Negative,2,2
+I feel frustrated and angry because nobody is listening to me.,Angry,Negative,2,2
+I hate how disrespectful and dismissive that meeting was.,Angry,Negative,2,2
+I am annoyed beyond words and losing my patience quickly.,Angry,Negative,2,2
+It is infuriating that all my hard work was tossed aside.,Angry,Negative,2,2
+"I cannot stand being lied to like this, it makes me resentful.",Angry,Negative,2,2
+My heart is racing and I cannot stop worrying about tomorrow.,Anxiety,Negative,3,2
+"I feel restless, nervous, and on edge about the upcoming exam.",Anxiety,Negative,3,2
+What if everything goes wrong? My thoughts will not slow down.,Anxiety,Negative,3,2
+I have butterflies in my stomach and feel uneasy about this decision.,Anxiety,Negative,3,2
+I feel anxious checking my phone constantly for bad news.,Anxiety,Negative,3,2
+Overthinking every tiny mistake is keeping me awake at night.,Anxiety,Negative,3,2
+I am nervous and trembling before my presentation today.,Anxiety,Negative,3,2
+I feel tense and worried that I might let everyone down.,Anxiety,Negative,3,2
+My mind keeps spiraling into worst-case scenarios.,Anxiety,Negative,3,2
+Social gatherings make me super anxious and self-conscious.,Anxiety,Negative,3,2
+I am terrified of what might happen if I lose this opportunity.,Fear,Negative,4,2
+Walking home alone in the dark scared me so much.,Fear,Negative,4,2
+I feel afraid and unsafe whenever they start shouting.,Fear,Negative,4,2
+The medical test results scare me and I am trembling with dread.,Fear,Negative,4,2
+I had a nightmare and woke up paralyzed with fear.,Fear,Negative,4,2
+I am scared to speak up because I fear harsh rejection.,Fear,Negative,4,2
+Sudden loud noises make me flinch and feel panicked.,Fear,Negative,4,2
+I feel frightened about facing such a huge change alone.,Fear,Negative,4,2
+Fear of failure stops me from even trying new things.,Fear,Negative,4,2
+My chest feels tight because I am genuinely scared right now.,Fear,Negative,4,2
+I feel stressed and overwhelmed with all these tight deadlines.,Stress,Negative,5,2
+Work pressure and family duties are burning me out completely.,Stress,Negative,5,2
+I have too many tasks piling up and zero time to catch my breath.,Stress,Negative,5,2
+"I am exhausted from juggling classes, assignments, and a job.",Stress,Negative,5,2
+My shoulders are stiff and I have a headache from constant stress.,Stress,Negative,5,2
+Every week feels like an endless treadmill and I feel drained.,Stress,Negative,5,2
+I am stretched way too thin and struggling to keep up.,Stress,Negative,5,2
+Back-to-back exams have me feeling completely burnt out.,Stress,Negative,5,2
+I feel pressured from every direction and cannot focus.,Stress,Negative,5,2
+Too much responsibility all at once is making me feel overwhelmed.,Stress,Negative,5,2
+I went to the grocery store and cooked dinner this evening.,Neutral,Neutral,6,1
+Can you tell me how emotional trend tracking works in this app?,Neutral,Neutral,6,1
+"Today was pretty ordinary, nothing particularly good or bad happened.",Neutral,Neutral,6,1
+I am checking in for my daily mental wellness log.,Neutral,Neutral,6,1
+The weather outside is cloudy and around twenty-two degrees.,Neutral,Neutral,6,1
+I read a couple of chapters of my book before lunch.,Neutral,Neutral,6,1
+Just browsing the wellness tips and exercises available here.,Neutral,Neutral,6,1
+I finished my morning routine and started answering emails.,Neutral,Neutral,6,1
+Let us talk about general mindfulness habits for daily life.,Neutral,Neutral,6,1
+Everything is fairly steady and normal at the moment.,Neutral,Neutral,6,1

@@ -749,6 +749,17 @@ function bindEvents() {
     }
   });
 
+  el("loadDemoDataBtn").addEventListener("click", async () => {
+    const btn = el("loadDemoDataBtn");
+    btn.disabled = true;
+    try {
+      await api("/api/seed?force=false", { method: "POST" });
+      await Promise.all([loadConversations(), loadAnalytics()]);
+    } finally {
+      btn.disabled = false;
+    }
+  });
+
   el("exportFeedbackBtn").addEventListener("click", async () => {
     const data = await api("/api/feedback/export");
     const blob = new Blob([JSON.stringify(data, null, 2)], { type: "application/json" });

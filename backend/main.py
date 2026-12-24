@@ -28,6 +28,7 @@ from backend.nlp.embeddings import SentenceEmbedder
 from backend.nlp.preprocessor import preprocess_text
 from backend.storage.database import WellnessDatabase
 from backend.storage.firebase_sync import sync_mood_event_to_firebase
+from backend.storage.seed import seed_sample_data
 from ml.retrain_from_feedback import retrain_from_feedback_db
 
 FRONTEND_DIR = BASE_DIR / "frontend"
@@ -366,6 +367,16 @@ def create_app(
     @app.get("/api/analytics/overview")
     def analytics_overview(user_id: str = Query(default="default")) -> dict[str, Any]:
         return build_analytics_overview(services.db, user_id=user_id)
+
+    @app.post("/api/seed")
+    def seed_database(force: bool = Query(default=False)) -> dict[str, Any]:
+        return seed_sample_data(
+            services.db,
+            emotion_classifier=services.emotion_classifier,
+            sentiment_analyzer=services.sentiment_analyzer,
+            response_generator=services.response_generator,
+            force=force,
+        )
 
     @app.get("/api/wellness/exercises")
     def wellness_catalog() -> dict[str, Any]:

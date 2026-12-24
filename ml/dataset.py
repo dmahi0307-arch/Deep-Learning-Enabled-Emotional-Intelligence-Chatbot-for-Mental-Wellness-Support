@@ -141,13 +141,38 @@ def load_goemotions_splits(
     Falls back to the curated wellness dataset if HuggingFace datasets cannot be loaded.
     """
     audit: dict[str, object] = {"source": "go_emotions", "dropped_null_or_empty": 0, "dropped_unmapped": 0}
-    try:
-        from pathlib import Path
-        from datasets import load_dataset, load_from_disk
+    from pathlib import Path
 
-        raw_dir = Path(__file__).resolve().parent.parent / "data" / "raw"
+    data_root = Path(__file__).resolve().parent.parent / "data"
+    datasets_dir = data_root / "datasets"
+    csv_train = datasets_dir / "goemotions_wellness_train.csv"
+    csv_val = datasets_dir / "goemotions_wellness_val.csv"
+    csv_test = datasets_dir / "goemotions_wellness_test.csv"
+
+    try:
+        raw_dir = data_root / "raw"
         disk_dir = raw_dir / "go_emotions_disk"
         cache_dir = raw_dir / "hf_cache"
+
+        if not disk_dir.exists() and csv_train.exists() and csv_val.exists() and csv_test.exists():
+            audit["source"] = "go_emotions_csv"
+            train_df = pd.read_csv(csv_train).dropna(subset=["text", "emotion"]).reset_index(drop=True)
+            val_df = pd.read_csv(csv_val).dropna(subset=["text", "emotion"]).reset_index(drop=True)
+            test_df = pd.read_csv(csv_test).dropna(subset=["text", "emotion"]).reset_index(drop=True)
+            if max_train is not None and len(train_df) > max_train:
+                train_df = train_df.sample(n=max_train, random_state=seed).reset_index(drop=True)
+            if max_val is not None and len(val_df) > max_val:
+                val_df = val_df.sample(n=max_val, random_state=seed).reset_index(drop=True)
+            if max_test is not None and len(test_df) > max_test:
+                test_df = test_df.sample(n=max_test, random_state=seed).reset_index(drop=True)
+            audit["train_rows"] = len(train_df)
+            audit["val_rows"] = len(val_df)
+            audit["test_rows"] = len(test_df)
+            audit["train_distribution"] = train_df["emotion"].value_counts().to_dict()
+            return DatasetBundle(train_df=train_df, val_df=val_df, test_df=test_df, audit=audit)
+
+        from datasets import load_dataset, load_from_disk
+
         if disk_dir.exists():
             ds = load_from_disk(str(disk_dir))
         else:
@@ -267,3 +292,47 @@ class TokenizedEmotionDataset(Dataset):
             torch.tensor(self.encoded[idx], dtype=torch.long),
             torch.tensor(self.labels[idx], dtype=torch.long),
         )
+
+
+def export_datasets_to_csv(output_dir: str | None = None, seed: int = 42) -> dict[str, int]:
+    """Export clean, deduplicated GoEmotions wellness splits and curated samples to CSV."""
+    from pathlib import Path
+
+    out_dir = Path(output_dir) if output_dir else Path(__file__).resolve().parent.parent / "data" / "datasets"
+    out_dir.mkdir(parents=True, exist_ok=True)
+
+    bundle = load_goemotions_splits(
+        max_train_per_class=3500,
+        include_wellness_seed=True,
+        seed=seed,
+    )
+    train_df = bundle.train_df.drop_duplicates(subset=["text"]).reset_index(drop=True)
+    train_texts = set(train_df["text"])
+    val_df = bundle.val_df[~bundle.val_df["text"].isin(train_texts)].drop_duplicates(subset=["text"]).reset_index(drop=True)
+    seen_texts = train_texts | set(val_df["text"])
+    test_df = bundle.test_df[~bundle.test_df["text"].isin(seen_texts)].drop_duplicates(subset=["text"]).reset_index(drop=True)
+
+    curated_df = build_curated_dataframe(repeat_augment=1)
+
+    train_df.to_csv(out_dir / "goemotions_wellness_train.csv", index=False, encoding="utf-8")
+    val_df.to_csv(out_dir / "goemotions_wellness_val.csv", index=False, encoding="utf-8")
+    test_df.to_csv(out_dir / "goemotions_wellness_test.csv", index=False, encoding="utf-8")
+    curated_df.to_csv(out_dir / "curated_wellness_samples.csv", index=False, encoding="utf-8")
+
+    return {
+        "train_rows": len(train_df),
+        "val_rows": len(val_df),
+        "test_rows": len(test_df),
+        "curated_rows": len(curated_df),
+    }
+
+
+if __name__ == "__main__":
+    import argparse
+
+    parser = argparse.ArgumentParser(description="Dataset utilities and CSV export.")
+    parser.add_argument("--export", action="store_true", help="Export clean CSV datasets to data/datasets/")
+    args = parser.parse_args()
+    if args.export:
+        counts = export_datasets_to_csv()
+        print("Exported datasets:", counts)
