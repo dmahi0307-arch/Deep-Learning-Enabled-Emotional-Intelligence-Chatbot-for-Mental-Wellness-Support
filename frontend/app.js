@@ -1250,20 +1250,28 @@ function downloadJson(data, filename) {
 }
 
 async function init() {
-  applyTheme(localStorage.getItem(THEME_STORAGE_KEY) || "sanctuary");
-  bindAuthEvents();
-  bindAppEvents();
+  try {
+    applyTheme(localStorage.getItem(THEME_STORAGE_KEY) || "sanctuary");
+    bindAuthEvents();
+    bindAppEvents();
 
-  if (state.token) {
-    try {
-      const me = await api("/api/auth/me");
-      await enterAuthenticatedApp({ token: state.token, user: me.user, profile: me.profile });
-      return;
-    } catch {
-      clearSession();
+    if (state.token) {
+      try {
+        const me = await api("/api/auth/me");
+        await enterAuthenticatedApp({ token: state.token, user: me.user, profile: me.profile });
+        return;
+      } catch {
+        clearSession();
+      }
+    } else {
+      el("appShell").classList.add("hidden");
+      el("authGate").classList.remove("hidden");
     }
-  } else {
+  } catch (err) {
+    console.error("Solace init error:", err);
+    el("appShell").classList.add("hidden");
     el("authGate").classList.remove("hidden");
+    showAuthError("UI initialization recovered. Please refresh or sign in.");
   }
 }
 
