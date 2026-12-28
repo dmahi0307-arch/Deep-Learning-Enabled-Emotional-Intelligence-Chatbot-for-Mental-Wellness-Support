@@ -29,6 +29,7 @@ models/emotion_transformer/*.safetensors
 # Environment & credentials
 .env
 .env.local
+data/.auth_secret
 *firebase*adminsdk*.json
 serviceAccountKey.json
 

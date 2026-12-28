@@ -318,9 +318,36 @@ class ContextAwareResponseGenerator:
             action_note = f" Practical step you can try now — **{first_tip['title']}**: {first_tip['detail']}"
         elif preferred_tone == "mindful":
             action_note = f" Gentle reflection: \"{wellness.affirmation}\""
+        elif preferred_tone == "cbt_coach":
+            action_note = (
+                " CBT reflection prompt: What is the evidence for that stressful thought, "
+                "and what is one kinder, more balanced way to look at it?"
+            )
         else:
             action_note = ""
 
         risk_note = f"\n\n{risk.advisory}" if risk.level == "moderate" else ""
         reply = f"{context_note}{opener} {body}{action_note}{risk_note}".strip()
         return GeneratedResponse(reply_text=reply, generator_mode="context-aware-empathetic")
+
+    def suggest_cbt_reframe(
+        self,
+        *,
+        situation: str,
+        automatic_thought: str,
+        emotion: str,
+    ) -> str:
+        """Suggest a grounded cognitive reframe tailored to the detected emotional state."""
+        reframe_by_emotion = {
+            "Anxiety": "Uncertainty feels uncomfortable right now, not impossible to handle. I only need to take the next single step within my control.",
+            "Stress": "Having many demands does not mean I must solve all of them tonight. Progress in small blocks is still meaningful progress.",
+            "Sad": "Feeling low today is a temporary emotional wave, not permanent proof about my worth or my future.",
+            "Angry": "My frustration points to a boundary or expectation that matters to me; pausing lets me respond with clarity instead of reacting.",
+            "Fear": "Fear is my mind trying to protect me by forecasting danger. Right now in this moment, I can separate facts from worst-case assumptions.",
+            "Happy": "Recognizing what supported this calm or joyful moment helps me build repeatable habits for tougher days.",
+            "Neutral": "Observing my thoughts calmly without judgment gives me steadiness and room to choose my next step.",
+        }
+        core = reframe_by_emotion.get(emotion, reframe_by_emotion["Neutral"])
+        if situation.strip():
+            return f"Even in the middle of \"{situation.strip()[:80]}\", {core[0].lower()}{core[1:]}"
+        return core

@@ -1,77 +1,273 @@
 <!DOCTYPE html>
-<html lang="en">
+<html lang="en" data-theme="sanctuary">
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>MindCare AI — Emotional Intelligence Mental Wellness Chatbot</title>
+  <title>Solace — Emotional Intelligence &amp; Mental Wellness Sanctuary</title>
+  <link
+    rel="icon"
+    type="image/svg+xml"
+    href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='18' fill='%231A3C34'/%3E%3Cpath d='M32 14c8 8 14 15 14 23a14 14 0 1 1-28 0c0-8 6-15 14-23z' fill='%23D99B52' opacity='.9'/%3E%3Cpath d='M18 37c4.5-4.5 9.2-4.5 14 0s9.5 4.5 14 0' fill='none' stroke='%23FBF8F2' stroke-width='3.2' stroke-linecap='round'/%3E%3C/svg%3E"
+  />
   <link rel="stylesheet" href="/static/styles.css" />
 </head>
 <body>
-  <div class="app-shell">
-    <!-- Left Sidebar: Navigation, Chat History & User Profile -->
+  <!-- Auth Gate / Sanctuary Entrance -->
+  <div id="authGate" class="auth-gate hidden">
+    <div class="auth-shell">
+      <section class="auth-hero">
+        <div class="brand-lockup">
+          <svg class="solace-mark" viewBox="0 0 64 64" aria-hidden="true">
+            <defs>
+              <linearGradient id="solaceGradHero" x1="0" y1="0" x2="1" y2="1">
+                <stop offset="0%" stop-color="#1A3C34" />
+                <stop offset="100%" stop-color="#2D5A4C" />
+              </linearGradient>
+            </defs>
+            <rect width="64" height="64" rx="18" fill="url(#solaceGradHero)" />
+            <path d="M32 13c8.5 8.5 14.5 15.5 14.5 23.5a14.5 14.5 0 1 1-29 0C17.5 28.5 23.5 21.5 32 13z" fill="#D99B52" opacity="0.92" />
+            <circle cx="32" cy="36" r="5" fill="#FBF8F2" opacity="0.95" />
+            <path d="M16 38c5-5 10.5-5 16 0s11 5 16 0" fill="none" stroke="#FBF8F2" stroke-width="2.6" stroke-linecap="round" />
+          </svg>
+          <div>
+            <span class="brand-title">Solace</span>
+            <span class="brand-sub">Emotional Intelligence Sanctuary</span>
+          </div>
+        </div>
+
+        <h1 class="auth-headline">A quiet, intelligent space to understand what you feel.</h1>
+        <p class="auth-lead">
+          Powered by deep-learning emotion recognition, CBT thought reframing, guided breathwork, and private mood analytics tailored to your own account.
+        </p>
+
+        <div class="auth-pillars">
+          <div class="pillar-item">
+            <strong>7-State Affective AI</strong>
+            <span>Recognizes Happy, Sad, Angry, Anxiety, Fear, Stress &amp; Neutral with polarity tracking.</span>
+          </div>
+          <div class="pillar-item">
+            <strong>Daily Rituals &amp; CBT Journal</strong>
+            <span>Reframe unhelpful thoughts, track streaks, and build calm habits day by day.</span>
+          </div>
+          <div class="pillar-item">
+            <strong>Private &amp; Personalized</strong>
+            <span>Your conversations, themes, emergency contact, and mood trends stay isolated to your account.</span>
+          </div>
+        </div>
+      </section>
+
+      <section class="auth-card">
+        <div class="auth-tabs">
+          <button type="button" class="auth-tab active" data-auth-tab="login">Sign In</button>
+          <button type="button" class="auth-tab" data-auth-tab="register">Create Account</button>
+        </div>
+
+        <div id="authErrorBanner" class="auth-error hidden" role="alert"></div>
+
+        <form id="loginForm" class="auth-form">
+          <label>
+            Username or Email
+            <input type="text" id="loginIdentifier" placeholder="e.g. demo or demo@solace.ai" required />
+          </label>
+          <label>
+            Password
+            <input type="password" id="loginPassword" placeholder="Enter your password" required />
+          </label>
+          <button type="submit" class="btn-primary full-width">Sign In to Sanctuary</button>
+        </form>
+
+        <form id="registerForm" class="auth-form hidden">
+          <div class="two-col">
+            <label>
+              Display Name
+              <input type="text" id="regDisplayName" placeholder="e.g. Shravya" required maxlength="60" />
+            </label>
+            <label>
+              Username
+              <input type="text" id="regUsername" placeholder="shravya_k" required minlength="3" maxlength="32" />
+            </label>
+          </div>
+          <label>
+            Email Address
+            <input type="email" id="regEmail" placeholder="you@example.com" required />
+          </label>
+          <label>
+            Password (6+ characters)
+            <input type="password" id="regPassword" placeholder="Choose a strong password" required minlength="6" />
+          </label>
+          <button type="submit" class="btn-primary full-width">Create Personal Account</button>
+        </form>
+
+        <div class="auth-divider"><span>or explore immediately</span></div>
+
+        <button type="button" id="demoLoginBtn" class="btn-secondary full-width">
+          Continue as Demo Explorer (Pre-Seeded Data)
+        </button>
+        <p class="auth-footnote">
+          Demo credentials: <code>demo</code> / <code>demo1234</code> · Non-clinical supportive AI companion.
+        </p>
+      </section>
+    </div>
+  </div>
+
+  <!-- Authenticated Application Shell -->
+  <div id="appShell" class="app-shell hidden">
     <aside class="sidebar">
-      <div class="brand">
-        <div class="brand-icon" aria-hidden="true">♡</div>
+      <div class="brand-lockup sidebar-brand">
+        <svg class="solace-mark small" viewBox="0 0 64 64" aria-hidden="true">
+          <rect width="64" height="64" rx="18" fill="#1A3C34" />
+          <path d="M32 13c8.5 8.5 14.5 15.5 14.5 23.5a14.5 14.5 0 1 1-29 0C17.5 28.5 23.5 21.5 32 13z" fill="#D99B52" opacity="0.92" />
+          <circle cx="32" cy="36" r="5" fill="#FBF8F2" opacity="0.95" />
+          <path d="M16 38c5-5 10.5-5 16 0s11 5 16 0" fill="none" stroke="#FBF8F2" stroke-width="2.6" stroke-linecap="round" />
+        </svg>
         <div>
-          <h1>MindCare AI</h1>
-          <p>Emotional Intelligence Support</p>
+          <span class="brand-title">Solace</span>
+          <span class="brand-sub">Mental Wellness AI</span>
         </div>
       </div>
 
-      <button id="newChatBtn" class="btn-primary full-width">+ New Wellness Chat</button>
+      <button id="newChatBtn" class="btn-primary full-width">+ New Check-In Chat</button>
 
       <nav class="nav-tabs" aria-label="Main sections">
-        <button class="nav-tab active" data-view="chatView">Chat Companion</button>
-        <button class="nav-tab" data-view="analyticsView">Analytics &amp; Mood Trends</button>
-        <button class="nav-tab" data-view="wellnessView">Wellness Toolkit</button>
-        <button class="nav-tab" data-view="modelView">DL Model &amp; Metrics</button>
+        <button class="nav-tab active" data-view="homeView">Daily Sanctuary</button>
+        <button class="nav-tab" data-view="chatView">AI Companion</button>
+        <button class="nav-tab" data-view="journalView">CBT Thought Journal</button>
+        <button class="nav-tab" data-view="wellnessView">Breath &amp; Soundscape</button>
+        <button class="nav-tab" data-view="analyticsView">Mood Analytics</button>
+        <button class="nav-tab" data-view="modelView">DL Engine &amp; Metrics</button>
+        <button class="nav-tab" data-view="settingsView">Profile &amp; Settings</button>
       </nav>
 
       <div class="sidebar-section">
         <div class="section-header">
-          <span>Chat History</span>
+          <span>Conversations</span>
           <span id="historyCount" class="pill-count">0</span>
         </div>
         <div id="conversationList" class="conversation-list"></div>
       </div>
 
       <div class="profile-card">
-        <div class="profile-meta">
-          <div class="avatar" id="profileAvatar">F</div>
+        <div class="profile-meta" id="profileShortcut">
+          <div class="avatar" id="profileAvatar">D</div>
           <div>
-            <strong id="profileNameDisplay">Friend</strong>
-            <small id="profileToneDisplay">Tone: Empathetic</small>
+            <strong id="profileNameDisplay">Demo Explorer</strong>
+            <small id="profileToneDisplay">@demo · Sanctuary</small>
           </div>
         </div>
-        <button id="openProfileBtn" class="btn-ghost btn-sm">Preferences</button>
+        <button id="logoutBtn" class="btn-ghost btn-sm" title="Sign out">Sign Out</button>
       </div>
     </aside>
 
-    <!-- Main Workspace -->
     <main class="workspace">
       <header class="topbar">
         <div class="topbar-title-wrap">
           <button id="mobileMenuBtn" class="btn-icon mobile-menu-btn" aria-label="Toggle navigation">☰</button>
           <div>
-            <h2 id="activeViewTitle">Emotional Wellness Companion</h2>
-            <p id="modelStatusSubtitle" class="muted">Initializing deep learning pipeline...</p>
+            <h2 id="activeViewTitle">Daily Sanctuary</h2>
+            <p id="modelStatusSubtitle" class="muted">Loading Solace engine...</p>
           </div>
         </div>
         <div class="topbar-actions">
-          <button id="quickCheckinBtn" class="btn-secondary">+ Quick Mood Log</button>
-          <button id="crisisHelpBtn" class="btn-danger-outline">Crisis Helplines</button>
+          <button id="quickCheckinBtn" class="btn-secondary">+ Log Mood</button>
+          <button id="crisisHelpBtn" class="btn-danger-outline">Crisis Support</button>
         </div>
       </header>
 
       <div class="safety-notice">
-        Supplementary AI mental wellness tool — detects emotional context and offers supportive resources, not clinical diagnosis or therapy.
+        Solace is a private emotional intelligence companion for self-reflection and stress management — not clinical therapy or medical diagnosis.
       </div>
 
-      <!-- View 1: Chat Companion -->
-      <section id="chatView" class="view active">
+      <!-- View 1: Daily Sanctuary (Home) -->
+      <section id="homeView" class="view active">
+        <div class="sanctuary-hero">
+          <div>
+            <span class="eyebrow">Your Daily Check-In</span>
+            <h3 id="homeGreeting">Welcome back to your sanctuary.</h3>
+            <p id="homeGoalQuote" class="muted"></p>
+          </div>
+          <div class="streak-pill">
+            <strong id="homeStreakValue">0</strong>
+            <span>Day Streak</span>
+          </div>
+        </div>
+
+        <div class="kpi-grid">
+          <article class="kpi-card">
+            <span class="kpi-label">Mood Check-Ins</span>
+            <strong id="homeCheckins" class="kpi-value">0</strong>
+          </article>
+          <article class="kpi-card">
+            <span class="kpi-label">Dominant State</span>
+            <strong id="homeDominant" class="kpi-value">Neutral</strong>
+          </article>
+          <article class="kpi-card">
+            <span class="kpi-label">Journal Reflections</span>
+            <strong id="homeJournals" class="kpi-value">0</strong>
+          </article>
+          <article class="kpi-card">
+            <span class="kpi-label">Conversations</span>
+            <strong id="homeConvs" class="kpi-value">0</strong>
+          </article>
+        </div>
+
+        <div class="analytics-grid">
+          <article class="panel">
+            <div class="panel-header">
+              <h3>How are you arriving right now?</h3>
+              <span id="pulseFeedbackBadge" class="badge">Instant Log</span>
+            </div>
+            <p class="muted small-gap">Tap an emotional state to record your mood and receive a grounding affirmation.</p>
+            <div id="moodPulseGrid" class="mood-pulse-grid">
+              <button type="button" class="pulse-btn" data-emotion="Happy">Happy</button>
+              <button type="button" class="pulse-btn" data-emotion="Neutral">Steady</button>
+              <button type="button" class="pulse-btn" data-emotion="Stress">Stressed</button>
+              <button type="button" class="pulse-btn" data-emotion="Anxiety">Anxious</button>
+              <button type="button" class="pulse-btn" data-emotion="Sad">Low / Sad</button>
+              <button type="button" class="pulse-btn" data-emotion="Angry">Frustrated</button>
+              <button type="button" class="pulse-btn" data-emotion="Fear">Fearful</button>
+            </div>
+            <div id="pulseAffirmationBox" class="wellness-inline hidden"></div>
+          </article>
+
+          <article class="panel">
+            <div class="panel-header">
+              <h3>Today's Wellness Rituals</h3>
+              <span id="habitProgressBadge" class="badge">0 / 4</span>
+            </div>
+            <div id="habitsChecklist" class="habits-list"></div>
+          </article>
+
+          <article class="panel wide">
+            <div class="panel-header">
+              <h3>Jump Into Your Practice</h3>
+            </div>
+            <div class="action-cards-grid">
+              <button type="button" class="action-card" data-jump="chatView">
+                <strong>Talk with Solace AI</strong>
+                <span>Process emotions with context-aware empathetic guidance.</span>
+              </button>
+              <button type="button" class="action-card" data-jump="journalView">
+                <strong>Reframe a Thought (CBT)</strong>
+                <span>Challenge stressful beliefs and discover a calmer perspective.</span>
+              </button>
+              <button type="button" class="action-card" data-jump="wellnessView">
+                <strong>4-7-8 Breath &amp; Ambient Audio</strong>
+                <span>Regulate your nervous system with paced breathing &amp; calm tone.</span>
+              </button>
+              <button type="button" class="action-card" data-jump="settingsView">
+                <strong>Customize Theme &amp; Profile</strong>
+                <span>Switch between Sanctuary, Midnight Calm &amp; Lavender themes.</span>
+              </button>
+            </div>
+          </article>
+        </div>
+      </section>
+
+      <!-- View 2: AI Companion Chat -->
+      <section id="chatView" class="view">
         <div id="crisisBanner" class="crisis-banner hidden" role="alert">
           <div>
-            <strong>Support Is Available Right Now</strong>
+            <strong>Immediate Support Is Available</strong>
             <p id="crisisAdvisoryText"></p>
             <div id="crisisHelplineList" class="helpline-chips"></div>
           </div>
@@ -80,10 +276,10 @@
         <div id="chatMessages" class="chat-messages"></div>
 
         <div class="quick-prompts">
-          <button class="chip-prompt" data-text="I feel stressed and overwhelmed.">I feel stressed &amp; overwhelmed</button>
-          <button class="chip-prompt" data-text="My heart is racing and I am anxious about tomorrow.">Anxious about tomorrow</button>
-          <button class="chip-prompt" data-text="Can we do a guided breathing exercise?">Guided breathing</button>
-          <button class="chip-prompt" data-text="I feel really happy and proud of my progress today!">Feeling happy today</button>
+          <button class="chip-prompt" data-text="I feel stressed and overwhelmed with everything due this week.">Stressed &amp; overwhelmed</button>
+          <button class="chip-prompt" data-text="My heart is racing and I feel anxious about tomorrow.">Anxious about tomorrow</button>
+          <button class="chip-prompt" data-text="Can we walk through a guided breathing exercise?">Guided breathing</button>
+          <button class="chip-prompt" data-text="I feel really grateful and hopeful about my progress today!">Grateful &amp; hopeful</button>
         </div>
 
         <form id="chatForm" class="composer">
@@ -93,14 +289,113 @@
           <textarea
             id="messageInput"
             rows="1"
-            placeholder="Share how you are feeling right now..."
+            placeholder="Share what is on your mind in your own words..."
             required
           ></textarea>
           <button type="submit" id="sendBtn" class="btn-primary">Send</button>
         </form>
       </section>
 
-      <!-- View 2: Analytics & Insights -->
+      <!-- View 3: Guided CBT Thought Journal -->
+      <section id="journalView" class="view">
+        <div class="analytics-grid">
+          <article class="panel">
+            <div class="panel-header">
+              <h3>CBT Thought Reframing Studio</h3>
+              <span id="journalEmotionPreview" class="badge">AI Assisted</span>
+            </div>
+            <form id="journalForm" class="modal-form">
+              <label>
+                1. What happened? (Situation)
+                <input type="text" id="journalSituation" placeholder="e.g. Received critical feedback before a deadline" required maxlength="600" />
+              </label>
+              <label>
+                2. Automatic Stressful Thought
+                <textarea id="journalThought" rows="3" placeholder="e.g. I am falling behind and nothing will work out..." required maxlength="1000"></textarea>
+              </label>
+              <div style="display:flex;justify-content:flex-end;">
+                <button type="button" id="suggestReframeBtn" class="btn-secondary btn-sm">✨ Suggest Balanced Reframe</button>
+              </div>
+              <label>
+                3. Balanced, Kinder Perspective
+                <textarea id="journalReframe" rows="3" placeholder="Write a realistic, compassionate reframe..." required maxlength="1000"></textarea>
+              </label>
+              <button type="submit" class="btn-primary">Save Journal Reflection</button>
+            </form>
+          </article>
+
+          <article class="panel">
+            <div class="panel-header">
+              <h3>Your Reflection History</h3>
+              <span id="journalCountBadge" class="badge">0 entries</span>
+            </div>
+            <div id="journalEntriesList" class="stack-list"></div>
+          </article>
+        </div>
+      </section>
+
+      <!-- View 4: Breath & Soundscape Toolkit -->
+      <section id="wellnessView" class="view">
+        <div class="wellness-grid">
+          <article class="panel breathing-panel">
+            <div class="panel-header">
+              <h3>Interactive Guided Breathing</h3>
+              <select id="breathingSelect" aria-label="Select breathing exercise"></select>
+            </div>
+            <p id="breathingDescription" class="muted"></p>
+            <div class="breathing-stage">
+              <div id="breathingCircle" class="breathing-circle">
+                <span id="breathingPhaseLabel">Ready</span>
+                <strong id="breathingSeconds">4s</strong>
+              </div>
+            </div>
+            <div class="breathing-controls">
+              <button id="startBreathingBtn" class="btn-primary">Start Guided Session</button>
+              <button id="stopBreathingBtn" class="btn-ghost">Stop</button>
+            </div>
+          </article>
+
+          <article class="panel">
+            <div class="panel-header">
+              <h3>Ambient Calm &amp; Affirmations</h3>
+              <select id="affirmationEmotionFilter" aria-label="Filter affirmation by emotion">
+                <option value="Anxiety">Anxiety</option>
+                <option value="Stress">Stress</option>
+                <option value="Sad">Sad</option>
+                <option value="Angry">Angry</option>
+                <option value="Fear">Fear</option>
+                <option value="Happy">Happy</option>
+                <option value="Neutral">Neutral</option>
+              </select>
+            </div>
+            <div class="soundscape-box small-gap">
+              <div>
+                <strong>Soft Warm Drone (432Hz + Breath Pad)</strong>
+                <p class="muted">Synthesized locally via Web Audio — ideal during breathwork.</p>
+              </div>
+              <button type="button" id="toggleSoundscapeBtn" class="btn-secondary btn-sm">▶ Play Soundscape</button>
+            </div>
+            <div id="affirmationCards" class="stack-list"></div>
+          </article>
+
+          <article class="panel wide">
+            <div class="panel-header">
+              <h3>Stress Relief &amp; Grounding Techniques</h3>
+            </div>
+            <div id="stressTipsGrid" class="tips-grid"></div>
+          </article>
+
+          <article class="panel wide">
+            <div class="panel-header">
+              <h3>24/7 Crisis Support &amp; Personal Safety Contact</h3>
+            </div>
+            <div id="personalEmergencyBanner" class="wellness-inline hidden small-gap"></div>
+            <div id="toolkitHelplines" class="tips-grid"></div>
+          </article>
+        </div>
+      </section>
+
+      <!-- View 5: Mood Analytics -->
       <section id="analyticsView" class="view">
         <div class="kpi-grid">
           <article class="kpi-card">
@@ -158,9 +453,9 @@
 
           <article class="panel">
             <div class="panel-header">
-              <h3>Risk Detection Alerts &amp; Feedback Loop</h3>
+              <h3>Risk Alerts &amp; Continuous Learning</h3>
               <div style="display:flex;gap:6px;flex-wrap:wrap;">
-                <button id="retrainFeedbackBtn" class="btn-secondary btn-sm">Apply Feedback (Continuous Learning)</button>
+                <button id="retrainFeedbackBtn" class="btn-secondary btn-sm">Apply Feedback</button>
                 <button id="exportFeedbackBtn" class="btn-ghost btn-sm">Export JSON</button>
               </div>
             </div>
@@ -171,82 +466,23 @@
         </div>
       </section>
 
-      <!-- View 3: Wellness Toolkit -->
-      <section id="wellnessView" class="view">
-        <div class="wellness-grid">
-          <article class="panel breathing-panel">
-            <div class="panel-header">
-              <h3>Interactive Guided Breathing</h3>
-              <select id="breathingSelect" aria-label="Select breathing exercise"></select>
-            </div>
-            <p id="breathingDescription" class="muted"></p>
-            <div class="breathing-stage">
-              <div id="breathingCircle" class="breathing-circle">
-                <span id="breathingPhaseLabel">Ready</span>
-                <strong id="breathingSeconds">4s</strong>
-              </div>
-            </div>
-            <div class="breathing-controls">
-              <button id="startBreathingBtn" class="btn-primary">Start Guided Session</button>
-              <button id="stopBreathingBtn" class="btn-ghost">Stop</button>
-            </div>
-          </article>
-
-          <article class="panel">
-            <div class="panel-header">
-              <h3>Positive Affirmations</h3>
-              <select id="affirmationEmotionFilter" aria-label="Filter affirmation by emotion">
-                <option value="Anxiety">Anxiety</option>
-                <option value="Stress">Stress</option>
-                <option value="Sad">Sad</option>
-                <option value="Angry">Angry</option>
-                <option value="Fear">Fear</option>
-                <option value="Happy">Happy</option>
-                <option value="Neutral">Neutral</option>
-              </select>
-            </div>
-            <div id="affirmationCards" class="stack-list"></div>
-          </article>
-
-          <article class="panel wide">
-            <div class="panel-header">
-              <h3>Stress Relief &amp; Grounding Techniques</h3>
-            </div>
-            <div id="stressTipsGrid" class="tips-grid"></div>
-          </article>
-
-          <article class="panel wide">
-            <div class="panel-header">
-              <h3>24/7 Crisis Support &amp; Helplines</h3>
-            </div>
-            <div id="toolkitHelplines" class="tips-grid"></div>
-          </article>
-        </div>
-      </section>
-
-      <!-- View 4: Deep Learning Architecture & Evaluation -->
+      <!-- View 6: DL Engine & Metrics -->
       <section id="modelView" class="view">
         <div class="analytics-grid">
           <article class="panel wide">
             <div class="panel-header">
-              <h3>System Architecture Flow &amp; Key Benefits</h3>
+              <h3>System Architecture Flow &amp; Capabilities</h3>
             </div>
             <div class="pipeline-flow">
-              <div class="flow-step"><strong>1. User Input</strong><span>Text / Voice + Chat History</span></div>
+              <div class="flow-step"><strong>1. User Input</strong><span>Text / Voice + Auth Account</span></div>
               <div class="flow-arrow">→</div>
-              <div class="flow-step"><strong>2. NLP Processing</strong><span>Cleaning, Tokenization, Sentence Embedding, Transformer Encoder</span></div>
+              <div class="flow-step"><strong>2. NLP Processing</strong><span>Cleaning, Sentence Embedding, Transformer Encoder</span></div>
               <div class="flow-arrow">→</div>
-              <div class="flow-step"><strong>3. Emotion Detection</strong><span>7 Emotions + Negative/Neutral/Positive Sentiment</span></div>
+              <div class="flow-step"><strong>3. Emotion Detection</strong><span>7 Emotions + Polarity Score</span></div>
               <div class="flow-arrow">→</div>
-              <div class="flow-step"><strong>4. Response Generation</strong><span>Intent Recognition + Context-Aware Decoder</span></div>
+              <div class="flow-step"><strong>4. Response Engine</strong><span>Intent + Context History + CBT Reframing</span></div>
               <div class="flow-arrow">→</div>
-              <div class="flow-step"><strong>5. Wellness &amp; Feedback</strong><span>Tips, Breathing, Crisis Helplines + Continuous Learning</span></div>
-            </div>
-            <div class="benefits-grid" style="margin-top:14px;">
-              <div class="benefit-pill">✓ Understands user emotions across 7 affective states</div>
-              <div class="benefit-pill">✓ Available 24/7 for immediate empathetic support</div>
-              <div class="benefit-pill">✓ Personalized stress relief &amp; guided breathing tools</div>
-              <div class="benefit-pill">✓ Continuous mood tracking &amp; crisis risk detection</div>
+              <div class="flow-step"><strong>5. Analytics &amp; Learning</strong><span>SQLite/Firebase + Feedback Fine-Tuning</span></div>
             </div>
           </article>
 
@@ -256,42 +492,129 @@
               <span id="bestModelBadge" class="badge">Loading...</span>
             </div>
             <div id="benchmarkTableWrap" class="table-wrap"></div>
-            <div id="benchmarkPlotsWrap" class="analytics-grid" style="margin-top:16px;"></div>
+            <div id="benchmarkPlotsWrap" class="benchmark-plots-grid" style="margin-top:16px;"></div>
           </article>
         </div>
       </section>
-    </main>
-  </div>
 
-  <!-- Profile Preferences Modal -->
-  <div id="profileModal" class="modal hidden" role="dialog" aria-modal="true" aria-labelledby="profileModalTitle">
-    <div class="modal-card">
-      <div class="modal-header">
-        <h3 id="profileModalTitle">User Profile &amp; Preferences</h3>
-        <button id="closeProfileModal" class="btn-ghost btn-sm">✕</button>
-      </div>
-      <form id="profileForm" class="modal-form">
-        <label>
-          Display Name
-          <input type="text" id="profileNameInput" required maxlength="60" />
-        </label>
-        <label>
-          Preferred Support Style
-          <select id="profileToneInput">
-            <option value="empathetic">Empathetic &amp; Reflective</option>
-            <option value="actionable">Action-Oriented (Practical Steps)</option>
-            <option value="mindful">Mindfulness &amp; Affirmation Focus</option>
-          </select>
-        </label>
-        <label>
-          Personal Wellness Goal
-          <textarea id="profileGoalInput" rows="2" maxlength="240"></textarea>
-        </label>
-        <div class="modal-actions">
-          <button type="submit" class="btn-primary">Save Preferences</button>
+      <!-- View 7: Profile & Settings -->
+      <section id="settingsView" class="view">
+        <div class="analytics-grid">
+          <article class="panel">
+            <div class="panel-header">
+              <h3>Profile Identity &amp; Preferences</h3>
+              <span id="accountUsernameBadge" class="badge">@demo</span>
+            </div>
+            <form id="settingsProfileForm" class="modal-form">
+              <div class="profile-preview-row">
+                <div class="avatar lg" id="settingsAvatarPreview">D</div>
+                <div class="color-swatches" id="avatarColorPicker">
+                  <button type="button" class="swatch" data-color="#1A3C34" style="background:#1A3C34;" aria-label="Pine Green"></button>
+                  <button type="button" class="swatch" data-color="#C86D51" style="background:#C86D51;" aria-label="Terracotta"></button>
+                  <button type="button" class="swatch" data-color="#3B2E58" style="background:#3B2E58;" aria-label="Plum"></button>
+                  <button type="button" class="swatch" data-color="#2563EB" style="background:#2563EB;" aria-label="Cobalt"></button>
+                  <button type="button" class="swatch" data-color="#0F766E" style="background:#0F766E;" aria-label="Teal"></button>
+                  <button type="button" class="swatch" data-color="#9A6B2F" style="background:#9A6B2F;" aria-label="Amber"></button>
+                </div>
+              </div>
+              <label>
+                Display Name
+                <input type="text" id="setDisplayName" required maxlength="60" />
+              </label>
+              <label>
+                About / Bio
+                <textarea id="setBio" rows="2" placeholder="A short note about your wellness journey..." maxlength="320"></textarea>
+              </label>
+              <label>
+                Personal Wellness Goal
+                <textarea id="setGoal" rows="2" maxlength="240"></textarea>
+              </label>
+              <label>
+                Preferred AI Companion Tone
+                <select id="setTone">
+                  <option value="empathetic">Empathetic &amp; Reflective Listener</option>
+                  <option value="cbt_coach">CBT Thought Coach (Reframing Focus)</option>
+                  <option value="actionable">Action-Oriented (Practical Steps)</option>
+                  <option value="mindful">Mindfulness &amp; Affirmations Focus</option>
+                </select>
+              </label>
+
+              <div class="two-col">
+                <label>
+                  Trusted Emergency Contact
+                  <input type="text" id="setEmergName" placeholder="e.g. Mom / Counselor" maxlength="80" />
+                </label>
+                <label>
+                  Contact Phone
+                  <input type="text" id="setEmergPhone" placeholder="+91 98..." maxlength="40" />
+                </label>
+              </div>
+
+              <label class="checkbox-row">
+                <input type="checkbox" id="setShowTelemetry" checked />
+                <span>Show AI Emotion, Polarity &amp; NLP Diagnostics inside Chat</span>
+              </label>
+
+              <div style="display:flex;gap:10px;align-items:center;">
+                <button type="submit" class="btn-primary">Save Profile &amp; Settings</button>
+                <span id="settingsSavedNote" class="muted"></span>
+              </div>
+            </form>
+          </article>
+
+          <div class="stack-list">
+            <article class="panel">
+              <div class="panel-header">
+                <h3>Visual Sanctuary Theme</h3>
+              </div>
+              <div class="theme-picker" id="themePickerGrid">
+                <button type="button" class="theme-card" data-theme-choice="sanctuary">
+                  <span class="theme-swatch" style="background:linear-gradient(135deg,#FBF8F2 50%,#1A3C34 50%);"></span>
+                  <strong>Warm Sanctuary</strong>
+                  <small>Alabaster &amp; Botanical Pine</small>
+                </button>
+                <button type="button" class="theme-card" data-theme-choice="midnight">
+                  <span class="theme-swatch" style="background:linear-gradient(135deg,#0E151B 50%,#5EEAD4 50%);"></span>
+                  <strong>Midnight Calm</strong>
+                  <small>Dark Slate &amp; Seafoam</small>
+                </button>
+                <button type="button" class="theme-card" data-theme-choice="lavender">
+                  <span class="theme-swatch" style="background:linear-gradient(135deg,#F4F1FA 50%,#3B2E58 50%);"></span>
+                  <strong>Misty Lavender</strong>
+                  <small>Twilight Plum &amp; Rose</small>
+                </button>
+              </div>
+            </article>
+
+            <article class="panel">
+              <div class="panel-header">
+                <h3>Account Security &amp; Data Privacy</h3>
+              </div>
+              <form id="changePasswordForm" class="modal-form small-gap">
+                <label>
+                  Current Password
+                  <input type="password" id="currentPasswordInput" required />
+                </label>
+                <label>
+                  New Password (6+ chars)
+                  <input type="password" id="newPasswordInput" required minlength="6" />
+                </label>
+                <div style="display:flex;gap:10px;align-items:center;">
+                  <button type="submit" class="btn-secondary btn-sm">Update Password</button>
+                  <span id="passwordStatusNote" class="muted"></span>
+                </div>
+              </form>
+
+              <div class="settings-actions-row">
+                <button type="button" id="exportMyDataBtn" class="btn-ghost btn-sm">Export My Data (JSON)</button>
+                <button type="button" id="seedAccountBtn" class="btn-ghost btn-sm">Load Demo Records</button>
+                <button type="button" id="deleteAccountBtn" class="btn-danger-outline btn-sm">Delete Account</button>
+              </div>
+            </article>
+          </div>
         </div>
-      </form>
-    </div>
+      </section>
+    </main>
   </div>
 
   <!-- Quick Mood Check-in Modal -->

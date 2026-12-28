@@ -299,7 +299,7 @@ def _save_plots(results: list[dict[str, Any]], best_cm: list[list[int]], out_dir
 
     # 1. Confusion Matrix
     cm_arr = np.array(best_cm)
-    fig, ax = plt.subplots(figsize=(7.5, 6))
+    fig, ax = plt.subplots(figsize=(8.0, 5.4))
     im = ax.imshow(cm_arr, cmap="Blues")
     ax.figure.colorbar(im, ax=ax)
     ax.set_xticks(range(len(EMOTION_LABELS)))
@@ -330,9 +330,9 @@ def _save_plots(results: list[dict[str, Any]], best_cm: list[list[int]], out_dir
     f1s = [r["f1_macro"] * 100 for r in results]
     x = np.arange(len(names))
     width = 0.35
-    fig, ax = plt.subplots(figsize=(8.5, 4.8))
-    ax.bar(x - width / 2, accs, width, label="Accuracy (%)", color="#0d9488")
-    ax.bar(x + width / 2, f1s, width, label="Macro F1 (%)", color="#6366f1")
+    fig, ax = plt.subplots(figsize=(8.0, 5.4))
+    ax.bar(x - width / 2, accs, width, label="Accuracy (%)", color="#1a3c34")
+    ax.bar(x + width / 2, f1s, width, label="Macro F1 (%)", color="#d99b52")
     ax.set_ylabel("Score (%)")
     ax.set_title("Model Comparison: Emotion Recognition on Test Split")
     ax.set_xticks(x)

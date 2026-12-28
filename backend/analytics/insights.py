@@ -3,17 +3,40 @@
 from __future__ import annotations
 
 from collections import Counter
+from datetime import datetime, timedelta, timezone
 from typing import Any
 
 from backend.config import EMOTION_LABELS, SENTIMENT_LABELS
 from backend.storage.database import WellnessDatabase
 
 
+def _compute_streak_days(logs: list[dict[str, Any]], journal_entries: list[dict[str, Any]]) -> int:
+    active_dates: set[str] = set()
+    for row in logs:
+        ts = str(row.get("created_at") or "")[:10]
+        if len(ts) == 10:
+            active_dates.add(ts)
+    for row in journal_entries:
+        ts = str(row.get("created_at") or "")[:10]
+        if len(ts) == 10:
+            active_dates.add(ts)
+    if not active_dates:
+        return 0
+    today = datetime.now(timezone.utc).date()
+    cursor = today if today.isoformat() in active_dates else today - timedelta(days=1)
+    streak = 0
+    while cursor.isoformat() in active_dates:
+        streak += 1
+        cursor -= timedelta(days=1)
+    return streak
+
+
 def build_analytics_overview(db: WellnessDatabase, user_id: str = "default") -> dict[str, Any]:
     """Compute real-time analytics for the mental wellness dashboard."""
     logs = db.get_mood_logs(user_id=user_id, limit=300)
-    feedback_rows = db.list_feedback(limit=500)
+    feedback_rows = db.list_feedback(limit=500, user_id=user_id)
     conversations = db.list_conversations(user_id=user_id, limit=100)
+    journal_entries = db.list_journal_entries(user_id=user_id, limit=100)
 
     emotion_counts = Counter(log["emotion"] for log in logs)
     sentiment_counts = Counter(log["sentiment"] for log in logs)
@@ -105,10 +128,14 @@ def build_analytics_overview(db: WellnessDatabase, user_id: str = "default") -> 
     negative_fb = sum(1 for f in feedback_rows if int(f["rating"]) < 0)
     cl_runs = db.list_continuous_learning_runs(limit=10)
 
+    streak_days = _compute_streak_days(logs, journal_entries)
+
     return {
         "summary": {
             "total_checkins": total_logs,
             "total_conversations": len(conversations),
+            "journal_count": len(journal_entries),
+            "streak_days": streak_days,
             "dominant_emotion": dominant_emotion,
             "average_polarity": avg_polarity,
             "trend_direction": trend_direction,

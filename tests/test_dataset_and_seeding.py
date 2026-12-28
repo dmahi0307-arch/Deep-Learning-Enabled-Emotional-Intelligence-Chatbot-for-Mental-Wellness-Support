@@ -52,14 +52,14 @@ def test_database_seeder_idempotency_and_api_endpoint(tmp_path: Path) -> None:
 
     second = seed_sample_data(db, force=False)
     assert second["seeded"] is False
-    assert len(db.get_mood_logs()) == 10
+    assert len(db.get_mood_logs(user_id="demo")) == 10
 
     client = TestClient(create_app(db_path=tmp_path / "api_seed.db"))
     res = client.post("/api/seed")
     assert res.status_code == 200
     assert res.json()["seeded"] is True
 
-    overview = client.get("/api/analytics/overview").json()
+    overview = client.get("/api/analytics/overview?user_id=demo").json()
     assert overview["summary"]["total_checkins"] == 10
     assert overview["summary"]["risk_alert_count"] >= 1
     assert overview["feedback_summary"]["total"] == 3
@@ -70,13 +70,17 @@ def test_populated_project_database_is_valid() -> None:
     assert db_path.exists()
     conn = sqlite3.connect(db_path)
     try:
+        user_count = conn.execute("SELECT COUNT(*) FROM users WHERE id = 'demo'").fetchone()[0]
         conv_count = conn.execute("SELECT COUNT(*) FROM conversations").fetchone()[0]
         msg_count = conn.execute("SELECT COUNT(*) FROM messages").fetchone()[0]
         mood_count = conn.execute("SELECT COUNT(*) FROM mood_logs").fetchone()[0]
+        journal_count = conn.execute("SELECT COUNT(*) FROM journal_entries").fetchone()[0]
         fb_count = conn.execute("SELECT COUNT(*) FROM feedback").fetchone()[0]
+        assert user_count == 1
         assert conv_count >= 3
         assert msg_count >= 10
         assert mood_count >= 10
+        assert journal_count >= 2
         assert fb_count >= 3
     finally:
         conn.close()

@@ -1,8 +1,10 @@
-# Deep Learning–Enabled Emotional Intelligence Chatbot for Mental Wellness Support
+# Solace — Deep Learning–Enabled Emotional Intelligence Chatbot for Mental Wellness Support
 
-An interactive AI mental wellness web application and deep learning NLP pipeline designed to recognize fine-grained emotional states, analyze sentiment polarity, generate context-aware empathetic responses, surface personalized mental wellness exercises, track mood trends over time, and flag acute emotional distress with immediate crisis helpline guidance.
+**Solace** is a personalized mental wellness companion and deep learning NLP platform featuring user authentication, multi-theme customization (*Warm Sanctuary*, *Midnight Calm*, *Misty Lavender*), a **Daily Sanctuary** check-in & wellness habit tracker, a **CBT Thought Reframing Journal**, guided breathing + Web Audio ambient soundscapes, context-aware empathetic chat, mood analytics, and continuous learning feedback.
 
-> **Disclaimer:** This system is a supplementary emotional support and self-monitoring tool. It does **not** perform clinical diagnosis or replace professional mental healthcare.
+> **Demo Login:** Click **Continue as Demo Explorer** on the welcome screen (or sign in with `demo` / `demo1234`), or create your own private account via **Create Account**.
+>
+> **Disclaimer:** Solace is a supplementary emotional support and self-monitoring tool. It does **not** perform clinical diagnosis or replace professional mental healthcare.
 
 ---
 
@@ -41,6 +43,7 @@ User Input (Text / Voice) + Chat History Display
 ├── backend/
 │   ├── main.py                  # FastAPI server & REST API + static UI hosting
 │   ├── config.py                # Emotion taxonomy, polarity weights, helplines, settings
+│   ├── auth/security.py         # PBKDF2-HMAC-SHA256 password hashing & HMAC session tokens
 │   ├── nlp/
 │   │   ├── preprocessor.py      # Text cleaning, contraction expansion, negation-preserving tokens
 │   │   └── embeddings.py        # Contextual word/sentence embeddings & semantic similarity

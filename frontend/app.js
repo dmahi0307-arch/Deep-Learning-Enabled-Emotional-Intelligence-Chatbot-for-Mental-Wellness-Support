@@ -8,12 +8,30 @@ const EMOTION_COLORS = {
   Neutral: "#64748b",
 };
 
+const PULSE_AFFIRMATIONS = {
+  Happy: "Pause for 10 seconds to savor what brought this bright feeling forward.",
+  Neutral: "Steadiness is valuable — thank you for checking in with calm awareness.",
+  Stress: "You do not have to finish everything at once. Choose just one small 5-minute step.",
+  Anxiety: "You are safe in this present minute. Try one slow 4-7-8 breath out.",
+  Sad: "Heavy feelings are temporary weather, not who you are. Be gentle with yourself today.",
+  Angry: "Anger signals a boundary that matters. Give yourself a calm 90-second reset.",
+  Fear: "Courage starts with one steady breath. Anchor both feet gently onto the floor.",
+};
+
+const TOKEN_STORAGE_KEY = "solace_auth_token";
+const THEME_STORAGE_KEY = "solace_theme";
+
 const state = {
-  activeConversationId: null,
+  token: localStorage.getItem(TOKEN_STORAGE_KEY) || "",
+  user: null,
   profile: null,
+  activeConversationId: null,
   wellnessCatalog: null,
   breathingTimer: null,
   inputMode: "text",
+  soundCtx: null,
+  soundPlaying: false,
+  selectedAvatarColor: "#1A3C34",
 };
 
 const el = (id) => document.getElementById(id);
@@ -27,16 +45,129 @@ function escapeHtml(str) {
     .replace(/'/g, "&#39;");
 }
 
-async function api(path, options = {}) {
-  const res = await fetch(path, {
-    headers: { "Content-Type": "application/json", ...(options.headers || {}) },
-    ...options,
+function applyTheme(theme) {
+  const chosen = ["sanctuary", "midnight", "lavender"].includes(theme) ? theme : "sanctuary";
+  document.documentElement.setAttribute("data-theme", chosen);
+  localStorage.setItem(THEME_STORAGE_KEY, chosen);
+  document.querySelectorAll(".theme-card").forEach((card) => {
+    card.classList.toggle("active", card.dataset.themeChoice === chosen);
   });
+}
+
+async function api(path, options = {}) {
+  const headers = { "Content-Type": "application/json", ...(options.headers || {}) };
+  if (state.token) {
+    headers.Authorization = `Bearer ${state.token}`;
+  }
+  const res = await fetch(path, { ...options, headers });
+  if (res.status === 401 && !path.startsWith("/api/auth/login") && !path.startsWith("/api/auth/register")) {
+    clearSession();
+    throw new Error("Session expired. Please sign in again.");
+  }
   if (!res.ok) {
-    const errText = await res.text();
-    throw new Error(errText || `HTTP ${res.status}`);
+    let message = `HTTP ${res.status}`;
+    try {
+      const errJson = await res.json();
+      message = errJson.detail || message;
+    } catch {
+      const txt = await res.text();
+      if (txt) message = txt;
+    }
+    throw new Error(message);
   }
   return res.json();
+}
+
+function showAuthError(msg) {
+  const box = el("authErrorBanner");
+  if (!msg) {
+    box.classList.add("hidden");
+    box.textContent = "";
+    return;
+  }
+  box.textContent = msg;
+  box.classList.remove("hidden");
+}
+
+function clearSession() {
+  state.token = "";
+  state.user = null;
+  state.profile = null;
+  state.activeConversationId = null;
+  localStorage.removeItem(TOKEN_STORAGE_KEY);
+  el("appShell").classList.add("hidden");
+  el("authGate").classList.remove("hidden");
+  stopSoundscape();
+  stopBreathing();
+}
+
+async function enterAuthenticatedApp(authPayload) {
+  state.token = authPayload.token;
+  state.user = authPayload.user;
+  state.profile = authPayload.profile;
+  localStorage.setItem(TOKEN_STORAGE_KEY, state.token);
+
+  showAuthError("");
+  el("authGate").classList.add("hidden");
+  el("appShell").classList.remove("hidden");
+
+  syncProfileUi();
+  renderWelcomeMessage();
+  await Promise.all([
+    loadHealth(),
+    loadConversations(),
+    loadWellnessCatalog(),
+    loadHomeSanctuary(),
+  ]);
+  switchView("homeView");
+}
+
+function syncProfileUi() {
+  const profile = state.profile || {};
+  const user = state.user || {};
+  const name = profile.display_name || user.display_name || "Friend";
+  const initial = name.charAt(0).toUpperCase();
+  const color = profile.avatar_color || user.avatar_color || "#1A3C34";
+  const theme = profile.theme || "sanctuary";
+  const toneLabels = {
+    empathetic: "Empathetic",
+    cbt_coach: "CBT Coach",
+    actionable: "Actionable",
+    mindful: "Mindful",
+  };
+
+  applyTheme(theme);
+
+  el("profileNameDisplay").textContent = name;
+  el("profileAvatar").textContent = initial;
+  el("profileAvatar").style.background = color;
+  el("profileToneDisplay").textContent = `@${user.username || "user"} · ${toneLabels[profile.preferred_tone] || "Empathetic"}`;
+
+  // Settings view fields
+  state.selectedAvatarColor = color;
+  el("accountUsernameBadge").textContent = `@${user.username || "user"} · ${user.email || ""}`;
+  el("settingsAvatarPreview").textContent = initial;
+  el("settingsAvatarPreview").style.background = color;
+  el("setDisplayName").value = name;
+  el("setBio").value = profile.bio || "";
+  el("setGoal").value = profile.wellness_goal || "";
+  el("setTone").value = profile.preferred_tone || "empathetic";
+  el("setEmergName").value = profile.emergency_contact_name || "";
+  el("setEmergPhone").value = profile.emergency_contact_phone || "";
+  el("setShowTelemetry").checked = profile.show_nlp_telemetry !== false;
+
+  document.querySelectorAll("#avatarColorPicker .swatch").forEach((sw) => {
+    sw.classList.toggle("active", sw.dataset.color === color);
+  });
+
+  // Personal emergency contact card inside Wellness Toolkit
+  const emergBanner = el("personalEmergencyBanner");
+  if (profile.emergency_contact_name || profile.emergency_contact_phone) {
+    emergBanner.innerHTML = `<strong>Your Trusted Emergency Contact:</strong> ${escapeHtml(profile.emergency_contact_name || "Trusted Contact")} — ${escapeHtml(profile.emergency_contact_phone || "No phone saved")}`;
+    emergBanner.classList.remove("hidden");
+  } else {
+    emergBanner.classList.add("hidden");
+  }
 }
 
 function switchView(viewId) {
@@ -48,13 +179,18 @@ function switchView(viewId) {
   });
 
   const titles = {
-    chatView: "Emotional Wellness Companion",
-    analyticsView: "Mood Trends & Wellness Analytics",
-    wellnessView: "Mental Wellness Support Toolkit",
-    modelView: "Deep Learning Pipeline & Benchmark Metrics",
+    homeView: "Daily Sanctuary",
+    chatView: "AI Emotional Companion",
+    journalView: "CBT Thought Journal",
+    wellnessView: "Breath & Calm Soundscape",
+    analyticsView: "Mood Trends & Analytics",
+    modelView: "Deep Learning Engine & Metrics",
+    settingsView: "Profile, Theme & Account Settings",
   };
-  el("activeViewTitle").textContent = titles[viewId] || "MindCare AI";
+  el("activeViewTitle").textContent = titles[viewId] || "Solace";
 
+  if (viewId === "homeView") loadHomeSanctuary();
+  if (viewId === "journalView") loadJournalEntries();
   if (viewId === "analyticsView") loadAnalytics();
   if (viewId === "modelView") loadModelInfo();
 }
@@ -62,22 +198,61 @@ function switchView(viewId) {
 async function loadHealth() {
   try {
     const data = await api("/api/health");
-    el("modelStatusSubtitle").textContent = `Active Engine: ${data.emotion_backend} · 7 Emotions · 3 Sentiments`;
+    el("modelStatusSubtitle").textContent = `Solace DL Engine: ${data.emotion_backend} · 7 Affective States`;
   } catch {
     el("modelStatusSubtitle").textContent = "Backend unreachable — start FastAPI server.";
   }
 }
 
-async function loadProfile() {
-  const profile = await api("/api/profile");
-  state.profile = profile;
-  el("profileNameDisplay").textContent = profile.display_name || "Friend";
-  el("profileAvatar").textContent = (profile.display_name || "F").charAt(0).toUpperCase();
-  const toneMap = { empathetic: "Empathetic", actionable: "Actionable", mindful: "Mindful" };
-  el("profileToneDisplay").textContent = `Tone: ${toneMap[profile.preferred_tone] || "Empathetic"}`;
-  el("profileNameInput").value = profile.display_name || "Friend";
-  el("profileToneInput").value = profile.preferred_tone || "empathetic";
-  el("profileGoalInput").value = profile.wellness_goal || "";
+async function loadHomeSanctuary() {
+  const hour = new Date().getHours();
+  const part = hour < 12 ? "morning" : hour < 17 ? "afternoon" : "evening";
+  const name = state.profile?.display_name || state.user?.display_name || "Friend";
+  el("homeGreeting").textContent = `Good ${part}, ${name}.`;
+  el("homeGoalQuote").textContent =
+    state.profile?.wellness_goal || "Take one calm breath and check in with how you feel today.";
+
+  const [overview, habitsData] = await Promise.all([
+    api("/api/analytics/overview"),
+    api("/api/habits"),
+  ]);
+  const s = overview.summary || {};
+  el("homeStreakValue").textContent = String(s.streak_days || 0);
+  el("homeCheckins").textContent = String(s.total_checkins || 0);
+  el("homeDominant").textContent = s.dominant_emotion || "Neutral";
+  el("homeJournals").textContent = String(s.journal_count || 0);
+  el("homeConvs").textContent = String(s.total_conversations || 0);
+
+  renderHabits(habitsData.habits || []);
+}
+
+function renderHabits(habits) {
+  const doneCount = habits.filter((h) => h.completed).length;
+  el("habitProgressBadge").textContent = `${doneCount} / ${habits.length}`;
+  el("habitsChecklist").innerHTML = habits
+    .map(
+      (h) => `
+      <label class="habit-item ${h.completed ? "done" : ""}">
+        <input type="checkbox" data-habit-key="${escapeHtml(h.key)}" ${h.completed ? "checked" : ""} />
+        <span>${escapeHtml(h.label)}</span>
+      </label>`
+    )
+    .join("");
+
+  el("habitsChecklist")
+    .querySelectorAll("input[type='checkbox']")
+    .forEach((box) => {
+      box.addEventListener("change", async () => {
+        const res = await api("/api/habits", {
+          method: "POST",
+          body: JSON.stringify({
+            habit_key: box.dataset.habitKey,
+            completed: box.checked,
+          }),
+        });
+        renderHabits(res.habits || []);
+      });
+    });
 }
 
 async function loadConversations() {
@@ -120,7 +295,7 @@ async function openConversation(conversationId) {
   const data = await api(`/api/conversations/${conversationId}`);
   const messagesEl = el("chatMessages");
   messagesEl.innerHTML = "";
-  (data.messages || []).forEach(appendMessageNode);
+  (data.messages || []).forEach((m) => appendMessageNode(m));
   messagesEl.scrollTop = messagesEl.scrollHeight;
   switchView("chatView");
   await loadConversations();
@@ -128,9 +303,10 @@ async function openConversation(conversationId) {
 
 function renderWelcomeMessage() {
   el("crisisBanner").classList.add("hidden");
+  const name = state.profile?.display_name || "Friend";
   el("chatMessages").innerHTML = `
     <div class="msg-row assistant">
-      <div class="msg-bubble">Hello! I am MindCare AI, your Emotional Intelligence Mental Wellness companion. Share what is on your mind in your own words — I will analyze the emotional tone, offer empathetic context-aware support, suggest practical wellness tools, and track your mood trends over time.</div>
+      <div class="msg-bubble">Hello ${escapeHtml(name)}. I am Solace, your emotional intelligence sanctuary companion. Take a slow breath and share whatever is on your mind — I will listen carefully, adapt to your emotional tone, and suggest calm grounding tools when helpful.</div>
     </div>
   `;
 }
@@ -145,55 +321,58 @@ function appendMessageNode(msg, extras = {}) {
   row.appendChild(bubble);
 
   if (msg.role === "assistant" && msg.emotion) {
-    const emoColor = EMOTION_COLORS[msg.emotion] || "#0f766e";
+    const showTelemetry = state.profile?.show_nlp_telemetry !== false;
+    const emoColor = EMOTION_COLORS[msg.emotion] || "#1A3C34";
     const confPct = Math.round((msg.emotion_confidence || 0) * 100);
     const sent = msg.sentiment || "Neutral";
     const polarity = Number(msg.polarity_score ?? 0);
     const markerPct = Math.max(4, Math.min(96, ((polarity + 1) / 2) * 100));
 
-    const strip = document.createElement("div");
-    strip.className = "telemetry-strip";
-    strip.innerHTML = `
-      <span class="badge" style="border-color:${emoColor};color:${emoColor};">Emotion: ${escapeHtml(msg.emotion)} (${confPct}%)</span>
-      <span class="badge">Sentiment: ${escapeHtml(sent)}</span>
-      ${msg.intent ? `<span class="badge">Intent: ${escapeHtml(msg.intent.replace(/_/g, " "))}</span>` : ""}
-    `;
-    row.appendChild(strip);
-
-    const meter = document.createElement("div");
-    meter.className = "sentiment-meter";
-    meter.innerHTML = `
-      <div class="sentiment-labels"><span>Negative</span><span>Neutral (${polarity.toFixed(2)})</span><span>Positive</span></div>
-      <div class="sentiment-track"><span class="sentiment-dot" style="left:${markerPct.toFixed(1)}%;"></span></div>
-    `;
-    row.appendChild(meter);
-
-    const emotionScores = msg.emotion_scores || extras.emotion?.scores;
-    const nlpInfo = extras.nlp;
-    const embInfo = extras.embedding;
-    if (emotionScores || nlpInfo || embInfo) {
-      const drawer = document.createElement("details");
-      drawer.className = "pipeline-drawer";
-      const scoreBars = emotionScores
-        ? Object.entries(emotionScores)
-            .sort((a, b) => b[1] - a[1])
-            .map(([lbl, val]) => {
-              const p = Math.round(val * 100);
-              const c = EMOTION_COLORS[lbl] || "#0f766e";
-              return `<div class="bar-row"><span>${escapeHtml(lbl)}</span><div class="bar-track"><div class="bar-fill" style="width:${p}%;background:${c};"></div></div><span>${p}%</span></div>`;
-            })
-            .join("")
-        : "";
-      drawer.innerHTML = `
-        <summary>Inspect NLP, Embeddings &amp; 7-Class Deep Learning Scores</summary>
-        <div class="pipeline-grid">
-          ${msg.model_used ? `<div><strong>Model Pipeline:</strong> ${escapeHtml(msg.model_used)}</div>` : ""}
-          ${nlpInfo ? `<div><strong>Cleaned Text:</strong> ${escapeHtml(nlpInfo.cleaned_text)} · <strong>Tokens:</strong> ${nlpInfo.tokens.length} (${nlpInfo.negation_count} negations)</div>` : ""}
-          ${embInfo ? `<div><strong>Sentence Embedding:</strong> ${embInfo.dimension}-D (${escapeHtml(embInfo.backend)})${embInfo.context_similarity !== null ? ` · <strong>Context Cosine Sim:</strong> ${embInfo.context_similarity}` : ""}</div>` : ""}
-          ${scoreBars}
-        </div>
+    if (showTelemetry) {
+      const strip = document.createElement("div");
+      strip.className = "telemetry-strip";
+      strip.innerHTML = `
+        <span class="badge" style="border-color:${emoColor};color:${emoColor};">Emotion: ${escapeHtml(msg.emotion)} (${confPct}%)</span>
+        <span class="badge">Sentiment: ${escapeHtml(sent)}</span>
+        ${msg.intent ? `<span class="badge">Intent: ${escapeHtml(msg.intent.replace(/_/g, " "))}</span>` : ""}
       `;
-      row.appendChild(drawer);
+      row.appendChild(strip);
+
+      const meter = document.createElement("div");
+      meter.className = "sentiment-meter";
+      meter.innerHTML = `
+        <div class="sentiment-labels"><span>Negative</span><span>Neutral (${polarity.toFixed(2)})</span><span>Positive</span></div>
+        <div class="sentiment-track"><span class="sentiment-dot" style="left:${markerPct.toFixed(1)}%;"></span></div>
+      `;
+      row.appendChild(meter);
+
+      const emotionScores = msg.emotion_scores || extras.emotion?.scores;
+      const nlpInfo = extras.nlp;
+      const embInfo = extras.embedding;
+      if (emotionScores || nlpInfo || embInfo) {
+        const drawer = document.createElement("details");
+        drawer.className = "pipeline-drawer";
+        const scoreBars = emotionScores
+          ? Object.entries(emotionScores)
+              .sort((a, b) => b[1] - a[1])
+              .map(([lbl, val]) => {
+                const p = Math.round(val * 100);
+                const c = EMOTION_COLORS[lbl] || "#1A3C34";
+                return `<div class="bar-row"><span>${escapeHtml(lbl)}</span><div class="bar-track"><div class="bar-fill" style="width:${p}%;background:${c};"></div></div><span>${p}%</span></div>`;
+              })
+              .join("")
+          : "";
+        drawer.innerHTML = `
+          <summary>Inspect NLP, Embeddings &amp; 7-Class Deep Learning Scores</summary>
+          <div class="pipeline-grid">
+            ${msg.model_used ? `<div><strong>Model Pipeline:</strong> ${escapeHtml(msg.model_used)}</div>` : ""}
+            ${nlpInfo ? `<div><strong>Cleaned Text:</strong> ${escapeHtml(nlpInfo.cleaned_text)} · <strong>Tokens:</strong> ${nlpInfo.tokens.length} (${nlpInfo.negation_count} negations)</div>` : ""}
+            ${embInfo ? `<div><strong>Sentence Embedding:</strong> ${embInfo.dimension}-D (${escapeHtml(embInfo.backend)})${embInfo.context_similarity !== null ? ` · <strong>Context Cosine Sim:</strong> ${embInfo.context_similarity}` : ""}</div>` : ""}
+            ${scoreBars}
+          </div>
+        `;
+        row.appendChild(drawer);
+      }
     }
 
     if (msg.wellness) {
@@ -276,9 +455,14 @@ function updateCrisisBanner(risk) {
     return;
   }
   el("crisisAdvisoryText").textContent = risk.advisory;
-  el("crisisHelplineList").innerHTML = (risk.helplines || [])
+  const helplinesHtml = (risk.helplines || [])
     .map((h) => `<span class="helpline-chip">${escapeHtml(h.region)}: ${escapeHtml(h.contact)}</span>`)
     .join("");
+  const personalContact =
+    state.profile?.emergency_contact_name || state.profile?.emergency_contact_phone
+      ? `<span class="helpline-chip">Personal Contact (${escapeHtml(state.profile.emergency_contact_name || "Trusted")}): ${escapeHtml(state.profile.emergency_contact_phone || "")}</span>`
+      : "";
+  el("crisisHelplineList").innerHTML = personalContact + helplinesHtml;
   banner.classList.remove("hidden");
 }
 
@@ -289,37 +473,73 @@ async function sendMessage(text) {
   el("sendBtn").disabled = true;
   el("messageInput").value = "";
 
-  const res = await api("/api/chat", {
-    method: "POST",
-    body: JSON.stringify({
-      message: trimmed,
-      conversation_id: state.activeConversationId,
-      input_mode: state.inputMode,
-    }),
-  });
-  state.inputMode = "text";
+  try {
+    const res = await api("/api/chat", {
+      method: "POST",
+      body: JSON.stringify({
+        message: trimmed,
+        conversation_id: state.activeConversationId,
+        input_mode: state.inputMode,
+      }),
+    });
+    state.inputMode = "text";
 
-  if (!state.activeConversationId) {
-    state.activeConversationId = res.conversation.id;
-    el("chatMessages").innerHTML = "";
+    if (!state.activeConversationId) {
+      state.activeConversationId = res.conversation.id;
+      el("chatMessages").innerHTML = "";
+    }
+
+    appendMessageNode(res.user_message);
+    appendMessageNode(res.assistant_message, {
+      nlp: res.nlp,
+      embedding: res.embedding,
+      emotion: res.emotion,
+    });
+    updateCrisisBanner(res.risk);
+    el("chatMessages").scrollTop = el("chatMessages").scrollHeight;
+    await loadConversations();
+  } finally {
+    el("sendBtn").disabled = false;
   }
-
-  appendMessageNode(res.user_message);
-  appendMessageNode(res.assistant_message, {
-    nlp: res.nlp,
-    embedding: res.embedding,
-    emotion: res.emotion,
-  });
-  updateCrisisBanner(res.risk);
-  el("chatMessages").scrollTop = el("chatMessages").scrollHeight;
-  el("sendBtn").disabled = false;
-  await loadConversations();
 }
 
+/* ---- Guided CBT Journal ---- */
+async function loadJournalEntries() {
+  const data = await api("/api/journal");
+  const entries = data.entries || [];
+  el("journalCountBadge").textContent = `${entries.length} ${entries.length === 1 ? "entry" : "entries"}`;
+  const listEl = el("journalEntriesList");
+  if (!entries.length) {
+    listEl.innerHTML = '<p class="muted">No reflections saved yet. Complete your first CBT reframe on the left.</p>';
+    return;
+  }
+  listEl.innerHTML = "";
+  entries.forEach((entry) => {
+    const card = document.createElement("div");
+    card.className = "journal-card";
+    const color = EMOTION_COLORS[entry.emotion] || "#1A3C34";
+    card.innerHTML = `
+      <div class="journal-card-head">
+        <span class="badge" style="border-color:${color};color:${color};">${escapeHtml(entry.emotion)} · ${escapeHtml(entry.sentiment)}</span>
+        <button type="button" class="btn-ghost btn-sm del-journal-btn">Delete</button>
+      </div>
+      <div><strong>Situation:</strong> ${escapeHtml(entry.situation)}</div>
+      <div class="muted"><strong>Thought:</strong> ${escapeHtml(entry.automatic_thought)}</div>
+      <div><strong>Balanced Reframe:</strong> ${escapeHtml(entry.reframed_thought)}</div>
+    `;
+    card.querySelector(".del-journal-btn").addEventListener("click", async () => {
+      await api(`/api/journal/${entry.id}`, { method: "DELETE" });
+      await loadJournalEntries();
+    });
+    listEl.appendChild(card);
+  });
+}
+
+/* ---- Analytics & Charts ---- */
 function renderMoodTrendSvg(trends) {
   const container = el("moodTrendChart");
   if (!trends.length) {
-    container.innerHTML = '<p class="muted">No mood logs recorded yet. Send a message or log your mood to view trends.</p>';
+    container.innerHTML = '<p class="muted">No mood logs recorded yet. Log your mood or send a message to view trends.</p>';
     return;
   }
 
@@ -331,7 +551,7 @@ function renderMoodTrendSvg(trends) {
   const plotH = height - padY * 2;
 
   const toX = (idx) => (trends.length === 1 ? padX + plotW / 2 : padX + (idx / (trends.length - 1)) * plotW);
-  const toY = (pol) => padY + ((1 - pol) / 2) * plotH; // +1 at top, -1 at bottom
+  const toY = (pol) => padY + ((1 - pol) / 2) * plotH;
   const zeroY = toY(0);
 
   const points = trends.map((t, idx) => `${toX(idx).toFixed(1)},${toY(t.polarity_score).toFixed(1)}`).join(" ");
@@ -339,7 +559,7 @@ function renderMoodTrendSvg(trends) {
     .map((t, idx) => {
       const cx = toX(idx).toFixed(1);
       const cy = toY(t.polarity_score).toFixed(1);
-      const color = EMOTION_COLORS[t.emotion] || "#0f766e";
+      const color = EMOTION_COLORS[t.emotion] || "#1A3C34";
       return `<circle cx="${cx}" cy="${cy}" r="5" fill="${color}" stroke="#fff" stroke-width="1.5">
         <title>${escapeHtml(t.emotion)} (${t.sentiment}, polarity ${t.polarity_score})</title>
       </circle>`;
@@ -348,11 +568,11 @@ function renderMoodTrendSvg(trends) {
 
   container.innerHTML = `
     <svg viewBox="0 0 ${width} ${height}" width="100%" height="210" role="img" aria-label="Mood Polarity Trend Chart">
-      <line x1="${padX}" y1="${zeroY}" x2="${width - padX}" y2="${zeroY}" stroke="#cbd5e1" stroke-dasharray="4 4" />
-      <text x="6" y="${padY + 4}" font-size="11" fill="#64748b">+1</text>
-      <text x="10" y="${zeroY + 4}" font-size="11" fill="#64748b">0</text>
-      <text x="8" y="${height - padY}" font-size="11" fill="#64748b">-1</text>
-      <polyline fill="none" stroke="#0f766e" stroke-width="2.5" points="${points}" />
+      <line x1="${padX}" y1="${zeroY}" x2="${width - padX}" y2="${zeroY}" stroke="currentColor" stroke-opacity="0.22" stroke-dasharray="4 4" />
+      <text x="6" y="${padY + 4}" font-size="11" fill="currentColor" opacity="0.6">+1</text>
+      <text x="10" y="${zeroY + 4}" font-size="11" fill="currentColor" opacity="0.6">0</text>
+      <text x="8" y="${height - padY}" font-size="11" fill="currentColor" opacity="0.6">-1</text>
+      <polyline fill="none" stroke="var(--primary)" stroke-width="2.6" points="${points}" />
       ${dots}
     </svg>
   `;
@@ -375,7 +595,7 @@ function renderEmotionDonutSvg(distribution) {
     .map((d) => {
       const frac = d.count / total;
       const len = frac * circ;
-      const color = EMOTION_COLORS[d.emotion] || "#0f766e";
+      const color = EMOTION_COLORS[d.emotion] || "#1A3C34";
       const seg = `<circle cx="${cx}" cy="${cy}" r="${r}" fill="transparent" stroke="${color}" stroke-width="20" stroke-dasharray="${len.toFixed(2)} ${(circ - len).toFixed(2)}" stroke-dashoffset="${(-offset).toFixed(2)}" transform="rotate(-90 ${cx} ${cy})"><title>${escapeHtml(d.emotion)}: ${d.count} (${Math.round(frac * 100)}%)</title></circle>`;
       offset += len;
       return seg;
@@ -384,7 +604,7 @@ function renderEmotionDonutSvg(distribution) {
   wrap.innerHTML = `
     <svg width="136" height="136" viewBox="0 0 128 128" role="img" aria-label="Emotion Distribution Donut Chart">
       ${slices}
-      <text x="${cx}" y="${cy + 4}" text-anchor="middle" font-size="13" font-weight="700" fill="#162a2c">${total} logs</text>
+      <text x="${cx}" y="${cy + 4}" text-anchor="middle" font-size="13" font-weight="700" fill="currentColor">${total} logs</text>
     </svg>
   `;
 }
@@ -402,12 +622,12 @@ function renderWellnessInsightsChart(distribution) {
       const bh = Math.max(4, Math.round((item.count / maxVal) * 68));
       const x = 14 + idx * (barW + gap);
       const y = 80 - bh;
-      const color = EMOTION_COLORS[item.emotion] || "#0f766e";
+      const color = EMOTION_COLORS[item.emotion] || "#1A3C34";
       return `
         <rect x="${x}" y="${y}" width="${barW}" height="${bh}" rx="4" fill="${color}">
           <title>${escapeHtml(item.emotion)}: ${item.count}</title>
         </rect>
-        <text x="${x + barW / 2}" y="96" text-anchor="middle" font-size="9" fill="#587073">${escapeHtml(item.emotion.slice(0, 4))}</text>
+        <text x="${x + barW / 2}" y="96" text-anchor="middle" font-size="9" fill="currentColor" opacity="0.7">${escapeHtml(item.emotion.slice(0, 4))}</text>
       `;
     })
     .join("");
@@ -433,7 +653,7 @@ async function loadAnalytics() {
   el("emotionDistributionList").innerHTML = (data.emotion_distribution || [])
     .map((item) => {
       const pct = Math.round((item.count / totalEmo) * 100);
-      const color = EMOTION_COLORS[item.emotion] || "#0f766e";
+      const color = EMOTION_COLORS[item.emotion] || "#1A3C34";
       return `
         <div class="bar-row">
           <span>${escapeHtml(item.emotion)}</span>
@@ -483,6 +703,7 @@ async function loadAnalytics() {
     : '<p class="muted">No elevated distress alerts recorded.</p>';
 }
 
+/* ---- Wellness Toolkit & Web Audio Calm Drone ---- */
 async function loadWellnessCatalog() {
   const data = await api("/api/wellness/exercises");
   state.wellnessCatalog = data;
@@ -492,7 +713,6 @@ async function loadWellnessCatalog() {
     .map((ex) => `<option value="${ex.id}">${escapeHtml(ex.name)}</option>`)
     .join("");
   updateBreathingDetails();
-
   renderAffirmations();
 
   const tipsContainer = el("stressTipsGrid");
@@ -568,6 +788,47 @@ function startBreathing() {
   }, 1000);
 }
 
+function stopSoundscape() {
+  if (state.soundCtx) {
+    try {
+      state.soundCtx.close();
+    } catch {
+      // ignore
+    }
+    state.soundCtx = null;
+  }
+  state.soundPlaying = false;
+  const btn = el("toggleSoundscapeBtn");
+  if (btn) btn.textContent = "▶ Play Soundscape";
+}
+
+function toggleSoundscape() {
+  if (state.soundPlaying) {
+    stopSoundscape();
+    return;
+  }
+  const AudioCtx = window.AudioContext || window.webkitAudioContext;
+  if (!AudioCtx) return;
+  const ctx = new AudioCtx();
+  const master = ctx.createGain();
+  master.gain.value = 0.04;
+  master.connect(ctx.destination);
+
+  // Warm 216Hz + 324Hz harmonic pad (432Hz fifth)
+  [216, 324].forEach((freq) => {
+    const osc = ctx.createOscillator();
+    osc.type = "sine";
+    osc.frequency.value = freq;
+    osc.connect(master);
+    osc.start();
+  });
+
+  state.soundCtx = ctx;
+  state.soundPlaying = true;
+  el("toggleSoundscapeBtn").textContent = "⏸ Pause Soundscape";
+}
+
+/* ---- DL Model Info ---- */
 async function loadModelInfo() {
   const data = await api("/api/model/info");
   const report = data.benchmark_report;
@@ -575,11 +836,11 @@ async function loadModelInfo() {
   const plotsWrap = el("benchmarkPlotsWrap");
   if (!report || !report.models?.length) {
     el("bestModelBadge").textContent = `Active: ${data.active_emotion_backend}`;
-    wrap.innerHTML = `<p class="muted">No benchmark report found yet. Run <code>python ml/train_and_compare.py</code> to generate comparative LSTM, Bi-LSTM, and Transformer metrics.</p>`;
+    wrap.innerHTML = `<p class="muted">No benchmark report found yet. Run <code>python ml/train_and_compare.py</code> to generate comparative metrics.</p>`;
     plotsWrap.innerHTML = "";
     return;
   }
-  el("bestModelBadge").textContent = `Active: ${data.active_emotion_backend} · Best: ${report.best_model}`;
+  el("bestModelBadge").textContent = `Active: ${data.active_emotion_backend} · Best Benchmark: ${report.best_model}`;
   wrap.innerHTML = `
     <p class="muted small-gap">Dataset Source: ${escapeHtml(report.dataset_audit?.source || "GoEmotions")} · Train: ${report.dataset_audit?.train_rows || 0} · Val: ${report.dataset_audit?.val_rows || 0} · Test: ${report.dataset_audit?.test_rows || 0}</p>
     <table>
@@ -612,13 +873,17 @@ async function loadModelInfo() {
     </table>
   `;
   plotsWrap.innerHTML = `
-    <div class="tip-card">
+    <div class="plot-card">
       <strong>Model Comparison Chart</strong>
-      <img src="/api/model/plots/model_comparison.png" alt="Model comparison chart" style="width:100%;border-radius:8px;margin-top:8px;" />
+      <div class="plot-frame">
+        <img src="/api/model/plots/model_comparison.png" alt="Model comparison chart" />
+      </div>
     </div>
-    <div class="tip-card">
+    <div class="plot-card">
       <strong>Test Confusion Matrix</strong>
-      <img src="/api/model/plots/confusion_matrix.png" alt="Confusion matrix chart" style="width:100%;border-radius:8px;margin-top:8px;" />
+      <div class="plot-frame">
+        <img src="/api/model/plots/confusion_matrix.png" alt="Confusion matrix chart" />
+      </div>
     </div>
   `;
 }
@@ -654,7 +919,66 @@ function setupVoiceInput() {
   recognition.onend = () => btn.classList.remove("listening");
 }
 
-function bindEvents() {
+function bindAuthEvents() {
+  document.querySelectorAll(".auth-tab").forEach((tab) => {
+    tab.addEventListener("click", () => {
+      showAuthError("");
+      document.querySelectorAll(".auth-tab").forEach((t) => t.classList.remove("active"));
+      tab.classList.add("active");
+      const mode = tab.dataset.authTab;
+      el("loginForm").classList.toggle("hidden", mode !== "login");
+      el("registerForm").classList.toggle("hidden", mode !== "register");
+    });
+  });
+
+  el("loginForm").addEventListener("submit", async (e) => {
+    e.preventDefault();
+    showAuthError("");
+    try {
+      const payload = await api("/api/auth/login", {
+        method: "POST",
+        body: JSON.stringify({
+          identifier: el("loginIdentifier").value,
+          password: el("loginPassword").value,
+        }),
+      });
+      await enterAuthenticatedApp(payload);
+    } catch (err) {
+      showAuthError(err.message);
+    }
+  });
+
+  el("registerForm").addEventListener("submit", async (e) => {
+    e.preventDefault();
+    showAuthError("");
+    try {
+      const payload = await api("/api/auth/register", {
+        method: "POST",
+        body: JSON.stringify({
+          display_name: el("regDisplayName").value,
+          username: el("regUsername").value,
+          email: el("regEmail").value,
+          password: el("regPassword").value,
+        }),
+      });
+      await enterAuthenticatedApp(payload);
+    } catch (err) {
+      showAuthError(err.message);
+    }
+  });
+
+  el("demoLoginBtn").addEventListener("click", async () => {
+    showAuthError("");
+    try {
+      const payload = await api("/api/auth/demo", { method: "POST" });
+      await enterAuthenticatedApp(payload);
+    } catch (err) {
+      showAuthError(err.message);
+    }
+  });
+}
+
+function bindAppEvents() {
   el("mobileMenuBtn").addEventListener("click", () => {
     document.querySelector(".sidebar").classList.toggle("mobile-open");
   });
@@ -665,6 +989,13 @@ function bindEvents() {
       switchView(btn.dataset.view);
     });
   });
+
+  document.querySelectorAll("[data-jump]").forEach((card) => {
+    card.addEventListener("click", () => switchView(card.dataset.jump));
+  });
+
+  el("profileShortcut").addEventListener("click", () => switchView("settingsView"));
+  el("logoutBtn").addEventListener("click", clearSession);
 
   el("newChatBtn").addEventListener("click", async () => {
     const conv = await api("/api/conversations", {
@@ -693,22 +1024,62 @@ function bindEvents() {
     chip.addEventListener("click", () => sendMessage(chip.dataset.text));
   });
 
-  el("openProfileBtn").addEventListener("click", () => el("profileModal").classList.remove("hidden"));
-  el("closeProfileModal").addEventListener("click", () => el("profileModal").classList.add("hidden"));
-  el("profileForm").addEventListener("submit", async (e) => {
-    e.preventDefault();
-    await api("/api/profile", {
-      method: "PUT",
-      body: JSON.stringify({
-        display_name: el("profileNameInput").value,
-        preferred_tone: el("profileToneInput").value,
-        wellness_goal: el("profileGoalInput").value,
-      }),
+  // Home Quick Mood Pulse
+  document.querySelectorAll("#moodPulseGrid .pulse-btn").forEach((btn) => {
+    btn.addEventListener("click", async () => {
+      const emotion = btn.dataset.emotion;
+      document.querySelectorAll("#moodPulseGrid .pulse-btn").forEach((b) => b.classList.remove("active"));
+      btn.classList.add("active");
+      await api("/api/mood", {
+        method: "POST",
+        body: JSON.stringify({ emotion, note: `Quick Sanctuary Pulse: ${emotion}` }),
+      });
+      el("pulseFeedbackBadge").textContent = `Logged ${emotion}`;
+      const box = el("pulseAffirmationBox");
+      box.innerHTML = `<strong>${escapeHtml(emotion)} logged:</strong> ${escapeHtml(PULSE_AFFIRMATIONS[emotion] || "")}`;
+      box.classList.remove("hidden");
+      await loadHomeSanctuary();
     });
-    el("profileModal").classList.add("hidden");
-    await loadProfile();
   });
 
+  // CBT Journal
+  el("suggestReframeBtn").addEventListener("click", async () => {
+    const thought = el("journalThought").value.trim();
+    if (!thought) return;
+    const btn = el("suggestReframeBtn");
+    btn.disabled = true;
+    try {
+      const res = await api("/api/journal/suggest-reframe", {
+        method: "POST",
+        body: JSON.stringify({
+          situation: el("journalSituation").value,
+          automatic_thought: thought,
+        }),
+      });
+      el("journalEmotionPreview").textContent = `${res.emotion} · ${res.sentiment}`;
+      el("journalReframe").value = res.suggested_reframe;
+    } finally {
+      btn.disabled = false;
+    }
+  });
+
+  el("journalForm").addEventListener("submit", async (e) => {
+    e.preventDefault();
+    await api("/api/journal", {
+      method: "POST",
+      body: JSON.stringify({
+        situation: el("journalSituation").value,
+        automatic_thought: el("journalThought").value,
+        reframed_thought: el("journalReframe").value,
+      }),
+    });
+    el("journalSituation").value = "";
+    el("journalThought").value = "";
+    el("journalReframe").value = "";
+    await loadJournalEntries();
+  });
+
+  // Quick Mood Modal
   el("quickCheckinBtn").addEventListener("click", () => el("moodModal").classList.remove("hidden"));
   el("closeMoodModal").addEventListener("click", () => el("moodModal").classList.add("hidden"));
   el("moodForm").addEventListener("submit", async (e) => {
@@ -723,13 +1094,28 @@ function bindEvents() {
     el("moodNoteInput").value = "";
     el("moodModal").classList.add("hidden");
     if (el("analyticsView").classList.contains("active")) await loadAnalytics();
+    if (el("homeView").classList.contains("active")) await loadHomeSanctuary();
   });
 
+  // Wellness Toolkit
   el("crisisHelpBtn").addEventListener("click", () => switchView("wellnessView"));
   el("breathingSelect").addEventListener("change", updateBreathingDetails);
   el("affirmationEmotionFilter").addEventListener("change", renderAffirmations);
   el("startBreathingBtn").addEventListener("click", startBreathing);
   el("stopBreathingBtn").addEventListener("click", stopBreathing);
+  el("toggleSoundscapeBtn").addEventListener("click", toggleSoundscape);
+
+  // Analytics & Continuous Learning
+  el("loadDemoDataBtn").addEventListener("click", async () => {
+    const btn = el("loadDemoDataBtn");
+    btn.disabled = true;
+    try {
+      await api("/api/seed?force=false", { method: "POST" });
+      await Promise.all([loadConversations(), loadAnalytics(), loadHomeSanctuary()]);
+    } finally {
+      btn.disabled = false;
+    }
+  });
 
   el("retrainFeedbackBtn").addEventListener("click", async () => {
     const btn = el("retrainFeedbackBtn");
@@ -745,39 +1131,140 @@ function bindEvents() {
       }
     } finally {
       btn.disabled = false;
-      btn.textContent = "Apply Feedback (Continuous Learning)";
-    }
-  });
-
-  el("loadDemoDataBtn").addEventListener("click", async () => {
-    const btn = el("loadDemoDataBtn");
-    btn.disabled = true;
-    try {
-      await api("/api/seed?force=false", { method: "POST" });
-      await Promise.all([loadConversations(), loadAnalytics()]);
-    } finally {
-      btn.disabled = false;
+      btn.textContent = "Apply Feedback";
     }
   });
 
   el("exportFeedbackBtn").addEventListener("click", async () => {
     const data = await api("/api/feedback/export");
-    const blob = new Blob([JSON.stringify(data, null, 2)], { type: "application/json" });
-    const url = URL.createObjectURL(blob);
-    const a = document.createElement("a");
-    a.href = url;
-    a.download = "wellness_feedback_dataset.json";
-    a.click();
-    URL.revokeObjectURL(url);
+    downloadJson(data, "solace_feedback_dataset.json");
+  });
+
+  // Profile & Settings
+  document.querySelectorAll("#avatarColorPicker .swatch").forEach((sw) => {
+    sw.addEventListener("click", () => {
+      state.selectedAvatarColor = sw.dataset.color;
+      el("settingsAvatarPreview").style.background = sw.dataset.color;
+      document.querySelectorAll("#avatarColorPicker .swatch").forEach((b) => b.classList.remove("active"));
+      sw.classList.add("active");
+    });
+  });
+
+  document.querySelectorAll("#themePickerGrid .theme-card").forEach((card) => {
+    card.addEventListener("click", async () => {
+      const chosen = card.dataset.themeChoice;
+      applyTheme(chosen);
+      if (state.profile) {
+        state.profile.theme = chosen;
+        await saveSettingsProfile("Theme updated");
+      }
+    });
+  });
+
+  el("settingsProfileForm").addEventListener("submit", async (e) => {
+    e.preventDefault();
+    await saveSettingsProfile("Saved ✓");
+  });
+
+  el("changePasswordForm").addEventListener("submit", async (e) => {
+    e.preventDefault();
+    const note = el("passwordStatusNote");
+    note.textContent = "";
+    try {
+      await api("/api/auth/change-password", {
+        method: "POST",
+        body: JSON.stringify({
+          current_password: el("currentPasswordInput").value,
+          new_password: el("newPasswordInput").value,
+        }),
+      });
+      el("currentPasswordInput").value = "";
+      el("newPasswordInput").value = "";
+      note.textContent = "Password updated ✓";
+    } catch (err) {
+      note.textContent = err.message;
+    }
+  });
+
+  el("exportMyDataBtn").addEventListener("click", async () => {
+    const data = await api("/api/export/my-data");
+    downloadJson(data, `solace_export_${state.user?.username || "user"}.json`);
+  });
+
+  el("seedAccountBtn").addEventListener("click", async () => {
+    await api("/api/seed?force=false", { method: "POST" });
+    await Promise.all([loadConversations(), loadHomeSanctuary()]);
+    el("settingsSavedNote").textContent = "Sample records loaded ✓";
+  });
+
+  el("deleteAccountBtn").addEventListener("click", async () => {
+    if (!confirm("Permanently delete your account and all saved conversations, mood logs, and journal entries?")) {
+      return;
+    }
+    try {
+      await api("/api/auth/account", { method: "DELETE" });
+      clearSession();
+    } catch (err) {
+      el("settingsSavedNote").textContent = err.message;
+    }
   });
 
   setupVoiceInput();
 }
 
+async function saveSettingsProfile(statusMessage) {
+  const activeTheme = document.documentElement.getAttribute("data-theme") || "sanctuary";
+  const updated = await api("/api/profile", {
+    method: "PUT",
+    body: JSON.stringify({
+      display_name: el("setDisplayName").value,
+      bio: el("setBio").value,
+      wellness_goal: el("setGoal").value,
+      preferred_tone: el("setTone").value,
+      theme: activeTheme,
+      show_nlp_telemetry: el("setShowTelemetry").checked,
+      avatar_color: state.selectedAvatarColor,
+      emergency_contact_name: el("setEmergName").value,
+      emergency_contact_phone: el("setEmergPhone").value,
+    }),
+  });
+  state.profile = updated;
+  if (state.user) state.user.display_name = updated.display_name;
+  syncProfileUi();
+  el("settingsSavedNote").textContent = statusMessage;
+  setTimeout(() => {
+    if (el("settingsSavedNote").textContent === statusMessage) {
+      el("settingsSavedNote").textContent = "";
+    }
+  }, 3000);
+}
+
+function downloadJson(data, filename) {
+  const blob = new Blob([JSON.stringify(data, null, 2)], { type: "application/json" });
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement("a");
+  a.href = url;
+  a.download = filename;
+  a.click();
+  URL.revokeObjectURL(url);
+}
+
 async function init() {
-  bindEvents();
-  renderWelcomeMessage();
-  await Promise.all([loadHealth(), loadProfile(), loadConversations(), loadWellnessCatalog()]);
+  applyTheme(localStorage.getItem(THEME_STORAGE_KEY) || "sanctuary");
+  bindAuthEvents();
+  bindAppEvents();
+
+  if (state.token) {
+    try {
+      const me = await api("/api/auth/me");
+      await enterAuthenticatedApp({ token: state.token, user: me.user, profile: me.profile });
+      return;
+    } catch {
+      clearSession();
+    }
+  } else {
+    el("authGate").classList.remove("hidden");
+  }
 }
 
 init();
