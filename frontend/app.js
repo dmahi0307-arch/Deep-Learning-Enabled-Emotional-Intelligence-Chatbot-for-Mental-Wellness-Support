@@ -54,6 +54,9 @@ function applyTheme(theme) {
   document.querySelectorAll(".theme-card").forEach((card) => {
     card.classList.toggle("active", card.dataset.themeChoice === chosen);
   });
+  document.querySelectorAll("#topbarThemePills .mini-theme-btn").forEach((btn) => {
+    btn.classList.toggle("active", btn.dataset.themeChoice === chosen);
+  });
 }
 
 async function api(path, options = {}) {
@@ -231,6 +234,11 @@ async function loadHomeSanctuary() {
 function renderHabits(habits) {
   const doneCount = habits.filter((h) => h.completed).length;
   el("habitProgressBadge").textContent = `${doneCount} / ${habits.length}`;
+  const fill = el("habitProgressFill");
+  if (fill) {
+    const pct = habits.length ? Math.round((doneCount / habits.length) * 100) : 0;
+    fill.style.width = `${pct}%`;
+  }
   el("habitsChecklist").innerHTML = habits
     .map(
       (h) => `
@@ -308,7 +316,7 @@ function renderWelcomeMessage() {
   const name = state.profile?.display_name || "Friend";
   el("chatMessages").innerHTML = `
     <div class="msg-row assistant">
-      <div class="msg-bubble">Hello ${escapeHtml(name)}. I am Solace, your emotional intelligence sanctuary companion. Take a slow breath and share whatever is on your mind — I will listen carefully, adapt to your emotional tone, and suggest calm grounding tools when helpful.</div>
+      <div class="msg-bubble assistant-welcome">Hello ${escapeHtml(name)}. I am Solace, your emotional intelligence sanctuary companion. Take a slow breath and share whatever is on your mind — I will listen carefully, adapt to your emotional tone, and suggest calm grounding tools when helpful.</div>
     </div>
   `;
 }
@@ -1464,7 +1472,7 @@ function bindAppEvents() {
     });
   });
 
-  document.querySelectorAll("#themePickerGrid .theme-card").forEach((card) => {
+  document.querySelectorAll("#themePickerGrid .theme-card, #topbarThemePills .mini-theme-btn").forEach((card) => {
     card.addEventListener("click", async () => {
       const chosen = card.dataset.themeChoice;
       applyTheme(chosen);

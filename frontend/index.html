@@ -9,7 +9,7 @@
     type="image/svg+xml"
     href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='18' fill='%231A3C34'/%3E%3Cpath d='M32 14c8 8 14 15 14 23a14 14 0 1 1-28 0c0-8 6-15 14-23z' fill='%23D99B52' opacity='.9'/%3E%3Cpath d='M18 37c4.5-4.5 9.2-4.5 14 0s9.5 4.5 14 0' fill='none' stroke='%23FBF8F2' stroke-width='3.2' stroke-linecap='round'/%3E%3C/svg%3E"
   />
-  <link rel="stylesheet" href="/static/styles.css?v=2.0.3" />
+  <link rel="stylesheet" href="/static/styles.css?v=2.1.0" />
 </head>
 <body>
   <!-- Auth Gate / Sanctuary Entrance -->
@@ -129,13 +129,13 @@
       <button id="newChatBtn" class="btn-primary full-width">+ New Check-In Chat</button>
 
       <nav class="nav-tabs" aria-label="Main sections">
-        <button class="nav-tab active" data-view="homeView">Daily Sanctuary</button>
-        <button class="nav-tab" data-view="chatView">AI Companion</button>
-        <button class="nav-tab" data-view="journalView">CBT Thought Journal</button>
-        <button class="nav-tab" data-view="wellnessView">Breath &amp; Soundscape</button>
-        <button class="nav-tab" data-view="analyticsView">Mood Analytics</button>
-        <button class="nav-tab" data-view="modelView">DL Engine &amp; Metrics</button>
-        <button class="nav-tab" data-view="settingsView">Profile &amp; Settings</button>
+        <button class="nav-tab active" data-view="homeView"><span class="nav-ico">☀️</span> Daily Sanctuary</button>
+        <button class="nav-tab" data-view="chatView"><span class="nav-ico">💬</span> AI Companion</button>
+        <button class="nav-tab" data-view="journalView"><span class="nav-ico">📓</span> CBT Thought Journal</button>
+        <button class="nav-tab" data-view="wellnessView"><span class="nav-ico">🌬️</span> Breath &amp; Soundscape</button>
+        <button class="nav-tab" data-view="analyticsView"><span class="nav-ico">📊</span> Mood Analytics</button>
+        <button class="nav-tab" data-view="modelView"><span class="nav-ico">🧠</span> DL Engine &amp; Metrics</button>
+        <button class="nav-tab" data-view="settingsView"><span class="nav-ico">⚙️</span> Profile &amp; Settings</button>
       </nav>
 
       <div class="sidebar-section">
@@ -168,6 +168,11 @@
           </div>
         </div>
         <div class="topbar-actions">
+          <div class="topbar-theme-pills" id="topbarThemePills" role="group" aria-label="Quick theme switcher">
+            <button type="button" class="mini-theme-btn" data-theme-choice="sanctuary" title="Warm Sanctuary">☀️</button>
+            <button type="button" class="mini-theme-btn" data-theme-choice="midnight" title="Midnight Calm">🌙</button>
+            <button type="button" class="mini-theme-btn" data-theme-choice="lavender" title="Misty Lavender">🪻</button>
+          </div>
           <button id="quickCheckinBtn" class="btn-secondary">+ Log Mood</button>
           <button id="crisisHelpBtn" class="btn-danger-outline">Crisis Support</button>
         </div>
@@ -180,32 +185,33 @@
       <!-- View 1: Daily Sanctuary (Home) -->
       <section id="homeView" class="view active">
         <div class="sanctuary-hero">
-          <div>
+          <div class="hero-copy">
             <span class="eyebrow">Your Daily Check-In</span>
             <h3 id="homeGreeting">Welcome back to your sanctuary.</h3>
-            <p id="homeGoalQuote" class="muted"></p>
+            <p id="homeGoalQuote" class="hero-sub"></p>
           </div>
           <div class="streak-pill">
+            <span class="streak-flame">🔥</span>
             <strong id="homeStreakValue">0</strong>
             <span>Day Streak</span>
           </div>
         </div>
 
         <div class="kpi-grid">
-          <article class="kpi-card">
-            <span class="kpi-label">Mood Check-Ins</span>
+          <article class="kpi-card kpi-emerald">
+            <div class="kpi-top"><span class="kpi-label">Mood Check-Ins</span><span class="kpi-badge">🌿</span></div>
             <strong id="homeCheckins" class="kpi-value">0</strong>
           </article>
-          <article class="kpi-card">
-            <span class="kpi-label">Dominant State</span>
+          <article class="kpi-card kpi-coral">
+            <div class="kpi-top"><span class="kpi-label">Dominant State</span><span class="kpi-badge">💫</span></div>
             <strong id="homeDominant" class="kpi-value">Neutral</strong>
           </article>
-          <article class="kpi-card">
-            <span class="kpi-label">Journal Reflections</span>
+          <article class="kpi-card kpi-amber">
+            <div class="kpi-top"><span class="kpi-label">Journal Reflections</span><span class="kpi-badge">✍️</span></div>
             <strong id="homeJournals" class="kpi-value">0</strong>
           </article>
-          <article class="kpi-card">
-            <span class="kpi-label">Conversations</span>
+          <article class="kpi-card kpi-indigo">
+            <div class="kpi-top"><span class="kpi-label">Conversations</span><span class="kpi-badge">💭</span></div>
             <strong id="homeConvs" class="kpi-value">0</strong>
           </article>
         </div>
@@ -218,13 +224,13 @@
             </div>
             <p class="muted small-gap">Tap an emotional state to record your mood and receive a grounding affirmation.</p>
             <div id="moodPulseGrid" class="mood-pulse-grid">
-              <button type="button" class="pulse-btn" data-emotion="Happy">Happy</button>
-              <button type="button" class="pulse-btn" data-emotion="Neutral">Steady</button>
-              <button type="button" class="pulse-btn" data-emotion="Stress">Stressed</button>
-              <button type="button" class="pulse-btn" data-emotion="Anxiety">Anxious</button>
-              <button type="button" class="pulse-btn" data-emotion="Sad">Low / Sad</button>
-              <button type="button" class="pulse-btn" data-emotion="Angry">Frustrated</button>
-              <button type="button" class="pulse-btn" data-emotion="Fear">Fearful</button>
+              <button type="button" class="pulse-btn" data-emotion="Happy">😊 Happy</button>
+              <button type="button" class="pulse-btn" data-emotion="Neutral">😌 Steady</button>
+              <button type="button" class="pulse-btn" data-emotion="Stress">⚡ Stressed</button>
+              <button type="button" class="pulse-btn" data-emotion="Anxiety">🌀 Anxious</button>
+              <button type="button" class="pulse-btn" data-emotion="Sad">🌧️ Low / Sad</button>
+              <button type="button" class="pulse-btn" data-emotion="Angry">💢 Frustrated</button>
+              <button type="button" class="pulse-btn" data-emotion="Fear">🌊 Fearful</button>
             </div>
             <div id="pulseAffirmationBox" class="wellness-inline hidden"></div>
           </article>
@@ -234,6 +240,9 @@
               <h3>Today's Wellness Rituals</h3>
               <span id="habitProgressBadge" class="badge">0 / 4</span>
             </div>
+            <div class="habit-progress-track small-gap" aria-hidden="true">
+              <div id="habitProgressFill" class="habit-progress-fill"></div>
+            </div>
             <div id="habitsChecklist" class="habits-list"></div>
           </article>
 
@@ -242,19 +251,23 @@
               <h3>Jump Into Your Practice</h3>
             </div>
             <div class="action-cards-grid">
-              <button type="button" class="action-card" data-jump="chatView">
+              <button type="button" class="action-card card-emerald" data-jump="chatView">
+                <span class="action-icon">💬</span>
                 <strong>Talk with Solace AI</strong>
                 <span>Process emotions with context-aware empathetic guidance.</span>
               </button>
-              <button type="button" class="action-card" data-jump="journalView">
+              <button type="button" class="action-card card-amber" data-jump="journalView">
+                <span class="action-icon">📓</span>
                 <strong>Reframe a Thought (CBT)</strong>
                 <span>Challenge stressful beliefs and discover a calmer perspective.</span>
               </button>
-              <button type="button" class="action-card" data-jump="wellnessView">
+              <button type="button" class="action-card card-teal" data-jump="wellnessView">
+                <span class="action-icon">🌬️</span>
                 <strong>4-7-8 Breath &amp; Ambient Audio</strong>
                 <span>Regulate your nervous system with paced breathing &amp; calm tone.</span>
               </button>
-              <button type="button" class="action-card" data-jump="settingsView">
+              <button type="button" class="action-card card-violet" data-jump="settingsView">
+                <span class="action-icon">🎨</span>
                 <strong>Customize Theme &amp; Profile</strong>
                 <span>Switch between Sanctuary, Midnight Calm &amp; Lavender themes.</span>
               </button>
@@ -663,6 +676,6 @@
     </div>
   </div>
 
-  <script src="/static/app.js?v=2.0.3"></script>
+  <script src="/static/app.js?v=2.1.0"></script>
 </body>
 </html>
