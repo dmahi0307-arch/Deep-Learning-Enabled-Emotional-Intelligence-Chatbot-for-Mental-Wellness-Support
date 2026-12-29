@@ -25,6 +25,7 @@ models/checkpoints/*.bin
 models/checkpoints/*.safetensors
 models/emotion_transformer/*.bin
 models/emotion_transformer/*.safetensors
+models/whisper_tiny_en/
 
 # Environment & credentials
 .env

@@ -46,7 +46,8 @@ User Input (Text / Voice) + Chat History Display
 │   ├── auth/security.py         # PBKDF2-HMAC-SHA256 password hashing & HMAC session tokens
 │   ├── nlp/
 │   │   ├── preprocessor.py      # Text cleaning, contraction expansion, negation-preserving tokens
-│   │   └── embeddings.py        # Contextual word/sentence embeddings & semantic similarity
+│   │   ├── embeddings.py        # Contextual word/sentence embeddings & semantic similarity
+│   │   └── voice.py             # Offline Whisper tiny.en audio transcription & WAV PCM decoder
 │   ├── ml/
 │   │   ├── emotion_classifier.py # Transformer Encoder -> Bi-LSTM -> Contextual hybrid classifier
 │   │   ├── sentiment_analyzer.py # Sentiment polarity & probability engine

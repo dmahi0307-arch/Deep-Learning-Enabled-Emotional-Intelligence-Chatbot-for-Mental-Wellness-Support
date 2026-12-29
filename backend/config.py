@@ -100,6 +100,10 @@ class Settings:
     local_bilstm_path: Path = BASE_DIR / os.getenv(
         "LOCAL_BILSTM_PATH", "models/checkpoints/bilstm_emotion.pt"
     )
+    local_whisper_dir: Path = BASE_DIR / os.getenv(
+        "LOCAL_WHISPER_DIR", "models/whisper_tiny_en"
+    )
+    hf_whisper_model: str = os.getenv("HF_WHISPER_MODEL", "openai/whisper-tiny.en")
     enable_hf_decoder: bool = os.getenv("ENABLE_HF_DECODER", "false").lower() == "true"
     hf_decoder_model: str = os.getenv("HF_DECODER_MODEL", "google/flan-t5-small")
     firebase_db_url: str = os.getenv("FIREBASE_DB_URL", "").strip()

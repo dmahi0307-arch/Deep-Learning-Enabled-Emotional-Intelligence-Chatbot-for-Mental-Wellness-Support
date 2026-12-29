@@ -41,6 +41,7 @@ from backend.ml.safety import assess_risk
 from backend.ml.sentiment_analyzer import SentimentAnalyzer
 from backend.nlp.embeddings import SentenceEmbedder
 from backend.nlp.preprocessor import preprocess_text
+from backend.nlp.voice import VoiceTranscriber
 from backend.storage.database import WellnessDatabase
 from backend.storage.firebase_sync import sync_mood_event_to_firebase
 from backend.storage.seed import DEMO_USER_ID, ensure_demo_user, seed_sample_data
@@ -129,6 +130,10 @@ class HabitToggleRequest(BaseModel):
     completed: bool
 
 
+class VoiceTranscribeRequest(BaseModel):
+    audio_base64: str = Field(..., min_length=16, max_length=16_000_000)
+
+
 class ChatbotServiceContainer:
     """Dependency container allowing clean testing with isolated databases."""
 
@@ -143,6 +148,7 @@ class ChatbotServiceContainer:
         self.sentiment_analyzer = SentimentAnalyzer()
         self.sentence_embedder = SentenceEmbedder()
         self.response_generator = ContextAwareResponseGenerator()
+        self.voice_transcriber = VoiceTranscriber()
         _ = self.emotion_classifier.backend_name
 
 
@@ -217,6 +223,7 @@ def create_app(
             "status": "ok",
             "app_name": "Solace",
             "emotion_backend": services.emotion_classifier.backend_name,
+            "voice_transcriber_ready": services.voice_transcriber.is_available,
             "emotions_supported": list(EMOTION_LABELS),
             "firebase_configured": bool(settings.firebase_db_url),
             "gemini_configured": bool(settings.gemini_api_key),
@@ -717,6 +724,16 @@ def create_app(
             "affirmations": POSITIVE_AFFIRMATIONS,
             "helplines": CRISIS_HELPLINES,
         }
+
+    @app.post("/api/voice/transcribe")
+    def transcribe_voice(payload: VoiceTranscribeRequest) -> dict[str, Any]:
+        try:
+            result = services.voice_transcriber.transcribe_base64_wav(payload.audio_base64)
+            return result.to_dict()
+        except ValueError as exc:
+            raise HTTPException(status_code=422, detail=str(exc))
+        except RuntimeError as exc:
+            raise HTTPException(status_code=503, detail=str(exc))
 
     if FRONTEND_DIR.exists():
         app.mount("/static", StaticFiles(directory=str(FRONTEND_DIR)), name="static")

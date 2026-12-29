@@ -32,6 +32,8 @@ const state = {
   soundCtx: null,
   soundPlaying: false,
   selectedAvatarColor: "#1A3C34",
+  ttsEnabled: false,
+  voiceSession: null,
 };
 
 const el = (id) => document.getElementById(id);
@@ -497,6 +499,7 @@ async function sendMessage(text) {
     });
     updateCrisisBanner(res.risk);
     el("chatMessages").scrollTop = el("chatMessages").scrollHeight;
+    speakTextIfEnabled(res.assistant_message.text);
     await loadConversations();
   } finally {
     el("sendBtn").disabled = false;
@@ -888,35 +891,346 @@ async function loadModelInfo() {
   `;
 }
 
-function setupVoiceInput() {
+function setVoiceStatus(message, { isError = false, hideAfterMs = 0 } = {}) {
+  const bar = el("voiceStatusBar");
+  const txt = el("voiceStatusText");
+  if (!message) {
+    bar.classList.add("hidden");
+    bar.classList.remove("error");
+    el("voiceLevelFill").style.width = "0%";
+    return;
+  }
+  txt.textContent = message;
+  bar.classList.toggle("error", isError);
+  bar.classList.remove("hidden");
+  if (hideAfterMs > 0) {
+    setTimeout(() => {
+      if (txt.textContent === message) {
+        bar.classList.add("hidden");
+        bar.classList.remove("error");
+      }
+    }, hideAfterMs);
+  }
+}
+
+function speakTextIfEnabled(text) {
+  if (!state.ttsEnabled || !("speechSynthesis" in window) || !text) return;
+  try {
+    window.speechSynthesis.cancel();
+    const utter = new SpeechSynthesisUtterance(text.replace(/\*\*/g, ""));
+    utter.rate = 0.98;
+    window.speechSynthesis.speak(utter);
+  } catch {
+    // ignore speech synthesis failures
+  }
+}
+
+function resampleFloat32(samples, fromRate, toRate = 16000) {
+  if (fromRate === toRate || !samples.length) return samples;
+  const outLen = Math.max(1, Math.round((samples.length * toRate) / fromRate));
+  const out = new Float32Array(outLen);
+  const ratio = samples.length / outLen;
+  for (let i = 0; i < outLen; i++) {
+    const pos = i * ratio;
+    const idx = Math.floor(pos);
+    const frac = pos - idx;
+    const s0 = samples[idx] || 0;
+    const s1 = samples[Math.min(idx + 1, samples.length - 1)] || 0;
+    out[i] = s0 + (s1 - s0) * frac;
+  }
+  return out;
+}
+
+function encodePcmWavBase64(floatSamples, sampleRate = 16000) {
+  const numSamples = floatSamples.length;
+  const buffer = new ArrayBuffer(44 + numSamples * 2);
+  const view = new DataView(buffer);
+
+  const writeStr = (offset, str) => {
+    for (let i = 0; i < str.length; i++) view.setUint8(offset + i, str.charCodeAt(i));
+  };
+
+  writeStr(0, "RIFF");
+  view.setUint32(4, 36 + numSamples * 2, true);
+  writeStr(8, "WAVE");
+  writeStr(12, "fmt ");
+  view.setUint32(16, 16, true);
+  view.setUint16(20, 1, true);
+  view.setUint16(22, 1, true);
+  view.setUint32(24, sampleRate, true);
+  view.setUint32(28, sampleRate * 2, true);
+  view.setUint16(32, 2, true);
+  view.setUint16(34, 16, true);
+  writeStr(36, "data");
+  view.setUint32(40, numSamples * 2, true);
+
+  let offset = 44;
+  for (let i = 0; i < numSamples; i++) {
+    const clamped = Math.max(-1, Math.min(1, floatSamples[i]));
+    view.setInt16(offset, clamped < 0 ? clamped * 0x8000 : clamped * 0x7fff, true);
+    offset += 2;
+  }
+
+  const bytes = new Uint8Array(buffer);
+  let binary = "";
+  const chunkSize = 8192;
+  for (let i = 0; i < bytes.length; i += chunkSize) {
+    binary += String.fromCharCode(...bytes.subarray(i, i + chunkSize));
+  }
+  return btoa(binary);
+}
+
+function mergeAudioChunks(chunks) {
+  const totalLen = chunks.reduce((acc, c) => acc + c.length, 0);
+  const merged = new Float32Array(totalLen);
+  let offset = 0;
+  for (const chunk of chunks) {
+    merged.set(chunk, offset);
+    offset += chunk.length;
+  }
+  return merged;
+}
+
+async function transcribeWavBase64(audioBase64) {
+  setVoiceStatus("Transcribing audio via Solace Whisper engine...");
+  const res = await api("/api/voice/transcribe", {
+    method: "POST",
+    body: JSON.stringify({ audio_base64: audioBase64 }),
+  });
+  if (res.text) {
+    const existing = el("messageInput").value.trim();
+    el("messageInput").value = existing ? `${existing} ${res.text}` : res.text;
+    state.inputMode = "voice";
+    el("messageInput").focus();
+    setVoiceStatus(`Transcribed (${res.duration_seconds}s) via ${res.backend} ✓`, { hideAfterMs: 3500 });
+  } else {
+    setVoiceStatus("No audible speech detected — check that your microphone is unmuted.", {
+      isError: true,
+      hideAfterMs: 4500,
+    });
+  }
+}
+
+async function stopVoiceCapture() {
+  const session = state.voiceSession;
+  if (!session) return;
+  state.voiceSession = null;
+
   const btn = el("voiceBtn");
-  const SpeechRec = window.SpeechRecognition || window.webkitSpeechRecognition;
-  if (!SpeechRec) {
-    btn.title = "Voice input not supported in this browser";
-    btn.addEventListener("click", () => {
-      alert("Browser SpeechRecognition API is not available here. Please type your message.");
+  btn.classList.remove("listening");
+  el("stopVoiceBtn").classList.add("hidden");
+
+  if (session.rafId) cancelAnimationFrame(session.rafId);
+  if (session.recognition) {
+    try {
+      session.recognition.onend = null;
+      session.recognition.stop();
+    } catch {
+      // ignore
+    }
+  }
+  if (session.processor) session.processor.disconnect();
+  if (session.source) session.source.disconnect();
+  if (session.stream) session.stream.getTracks().forEach((t) => t.stop());
+  const sampleRate = session.audioCtx ? session.audioCtx.sampleRate : 16000;
+  if (session.audioCtx) {
+    try {
+      await session.audioCtx.close();
+    } catch {
+      // ignore
+    }
+  }
+
+  const speechText = (session.finalTranscript || "").trim();
+  if (speechText && !session.speechErrored) {
+    el("messageInput").value = speechText;
+    state.inputMode = "voice";
+    el("messageInput").focus();
+    setVoiceStatus("Voice captured via live speech recognition ✓", { hideAfterMs: 3000 });
+    return;
+  }
+
+  const merged = mergeAudioChunks(session.chunks);
+  if (merged.length < sampleRate * 0.2) {
+    setVoiceStatus("Recording too short — hold mic for at least 1 second while speaking.", {
+      isError: true,
+      hideAfterMs: 4000,
     });
     return;
   }
 
-  const recognition = new SpeechRec();
-  recognition.lang = "en-US";
-  recognition.interimResults = false;
+  try {
+    const downsampled = resampleFloat32(merged, sampleRate, 16000);
+    const wavB64 = encodePcmWavBase64(downsampled, 16000);
+    await transcribeWavBase64(wavB64);
+  } catch (err) {
+    setVoiceStatus(`Voice transcription failed: ${err.message}`, {
+      isError: true,
+      hideAfterMs: 5500,
+    });
+  }
+}
 
-  btn.addEventListener("click", () => {
-    btn.classList.add("listening");
-    recognition.start();
-  });
+async function startVoiceCapture() {
+  if (state.voiceSession) {
+    await stopVoiceCapture();
+    return;
+  }
 
-  recognition.onresult = (event) => {
-    const transcript = event.results[0][0].transcript;
-    el("messageInput").value = transcript;
-    state.inputMode = "voice";
-    btn.classList.remove("listening");
+  if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
+    setVoiceStatus("Microphone API unavailable in this browser context. Try uploading audio via 📎.", {
+      isError: true,
+      hideAfterMs: 5500,
+    });
+    return;
+  }
+
+  let stream;
+  try {
+    stream = await navigator.mediaDevices.getUserMedia({
+      audio: { echoCancellation: true, noiseSuppression: true },
+    });
+  } catch (err) {
+    const reason =
+      err.name === "NotAllowedError"
+        ? "Microphone permission denied — allow microphone access in your browser address bar."
+        : err.name === "NotFoundError"
+        ? "No microphone input device detected on this system."
+        : `Could not access microphone (${err.message}).`;
+    setVoiceStatus(reason, { isError: true, hideAfterMs: 6000 });
+    return;
+  }
+
+  const AudioCtx = window.AudioContext || window.webkitAudioContext;
+  const audioCtx = new AudioCtx();
+  if (audioCtx.state === "suspended") await audioCtx.resume();
+
+  const source = audioCtx.createMediaStreamSource(stream);
+  const analyser = audioCtx.createAnalyser();
+  analyser.fftSize = 256;
+  const processor = audioCtx.createScriptProcessor(4096, 1, 1);
+
+  const session = {
+    stream,
+    audioCtx,
+    source,
+    analyser,
+    processor,
+    chunks: [],
+    rafId: null,
+    recognition: null,
+    finalTranscript: "",
+    speechErrored: false,
+  };
+  state.voiceSession = session;
+
+  processor.onaudioprocess = (e) => {
+    if (!state.voiceSession) return;
+    session.chunks.push(new Float32Array(e.inputBuffer.getChannelData(0)));
   };
 
-  recognition.onerror = () => btn.classList.remove("listening");
-  recognition.onend = () => btn.classList.remove("listening");
+  source.connect(analyser);
+  source.connect(processor);
+  processor.connect(audioCtx.destination);
+
+  const meterData = new Uint8Array(analyser.frequencyBinCount);
+  const updateMeter = () => {
+    if (!state.voiceSession) return;
+    analyser.getByteTimeDomainData(meterData);
+    let peak = 0;
+    for (let i = 0; i < meterData.length; i++) {
+      const amp = Math.abs(meterData[i] - 128) / 128;
+      if (amp > peak) peak = amp;
+    }
+    el("voiceLevelFill").style.width = `${Math.min(100, Math.round(peak * 220))}%`;
+    session.rafId = requestAnimationFrame(updateMeter);
+  };
+  updateMeter();
+
+  const SpeechRec = window.SpeechRecognition || window.webkitSpeechRecognition;
+  if (SpeechRec) {
+    try {
+      const rec = new SpeechRec();
+      rec.lang = "en-US";
+      rec.interimResults = true;
+      rec.continuous = true;
+      rec.onresult = (event) => {
+        let interim = "";
+        let finals = "";
+        for (let i = 0; i < event.results.length; i++) {
+          const piece = event.results[i][0].transcript;
+          if (event.results[i].isFinal) finals += `${piece} `;
+          else interim += piece;
+        }
+        session.finalTranscript = finals.trim();
+        const combined = `${finals}${interim}`.trim();
+        if (combined) {
+          el("messageInput").value = combined;
+          state.inputMode = "voice";
+        }
+      };
+      rec.onerror = (event) => {
+        // If cloud speech service fails (common on Edge/offline), rely cleanly on WAV Whisper fallback on stop
+        if (event.error === "network" || event.error === "service-not-allowed" || event.error === "aborted") {
+          session.speechErrored = true;
+        }
+      };
+      rec.start();
+      session.recognition = rec;
+    } catch {
+      session.speechErrored = true;
+    }
+  }
+
+  el("voiceBtn").classList.add("listening");
+  el("stopVoiceBtn").classList.remove("hidden");
+  setVoiceStatus("Recording microphone audio... speak clearly, then click Stop & Transcribe.");
+}
+
+function setupVoiceInput() {
+  el("voiceBtn").addEventListener("click", startVoiceCapture);
+  el("stopVoiceBtn").addEventListener("click", stopVoiceCapture);
+
+  el("uploadAudioBtn").addEventListener("click", () => el("audioFileInput").click());
+  el("audioFileInput").addEventListener("change", async (e) => {
+    const file = e.target.files?.[0];
+    e.target.value = "";
+    if (!file) return;
+
+    setVoiceStatus(`Decoding ${file.name}...`);
+    try {
+      const arrBuf = await file.arrayBuffer();
+      const AudioCtx = window.AudioContext || window.webkitAudioContext;
+      const ctx = new AudioCtx();
+      const audioBuf = await ctx.decodeAudioData(arrBuf);
+      const numCh = audioBuf.numberOfChannels;
+      const mono = new Float32Array(audioBuf.length);
+      for (let ch = 0; ch < numCh; ch++) {
+        const data = audioBuf.getChannelData(ch);
+        for (let i = 0; i < audioBuf.length; i++) mono[i] += data[i] / numCh;
+      }
+      await ctx.close();
+
+      const resampled = resampleFloat32(mono, audioBuf.sampleRate, 16000);
+      const wavB64 = encodePcmWavBase64(resampled, 16000);
+      await transcribeWavBase64(wavB64);
+    } catch (err) {
+      setVoiceStatus(`Could not transcribe audio file: ${err.message}`, {
+        isError: true,
+        hideAfterMs: 5500,
+      });
+    }
+  });
+
+  el("ttsToggleBtn").addEventListener("click", () => {
+    state.ttsEnabled = !state.ttsEnabled;
+    const btn = el("ttsToggleBtn");
+    btn.classList.toggle("active", state.ttsEnabled);
+    btn.textContent = state.ttsEnabled ? "🔊" : "🔇";
+    if (!state.ttsEnabled && "speechSynthesis" in window) {
+      window.speechSynthesis.cancel();
+    }
+  });
 }
 
 function bindAuthEvents() {

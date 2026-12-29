@@ -9,7 +9,7 @@
     type="image/svg+xml"
     href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='18' fill='%231A3C34'/%3E%3Cpath d='M32 14c8 8 14 15 14 23a14 14 0 1 1-28 0c0-8 6-15 14-23z' fill='%23D99B52' opacity='.9'/%3E%3Cpath d='M18 37c4.5-4.5 9.2-4.5 14 0s9.5 4.5 14 0' fill='none' stroke='%23FBF8F2' stroke-width='3.2' stroke-linecap='round'/%3E%3C/svg%3E"
   />
-  <link rel="stylesheet" href="/static/styles.css?v=2.0.2" />
+  <link rel="stylesheet" href="/static/styles.css?v=2.0.3" />
 </head>
 <body>
   <!-- Auth Gate / Sanctuary Entrance -->
@@ -282,16 +282,31 @@
           <button class="chip-prompt" data-text="I feel really grateful and hopeful about my progress today!">Grateful &amp; hopeful</button>
         </div>
 
+        <div id="voiceStatusBar" class="voice-status-bar hidden" role="status">
+          <span id="voiceStatusText">Listening...</span>
+          <div class="voice-level-track" aria-hidden="true">
+            <div id="voiceLevelFill" class="voice-level-fill"></div>
+          </div>
+          <button type="button" id="stopVoiceBtn" class="btn-secondary btn-sm">Stop &amp; Transcribe</button>
+        </div>
+
         <form id="chatForm" class="composer">
-          <button type="button" id="voiceBtn" class="btn-icon" title="Voice input (Speech-to-Text)" aria-label="Voice input">
+          <button type="button" id="voiceBtn" class="btn-icon" title="Record voice from microphone" aria-label="Record voice">
             🎙️
           </button>
+          <button type="button" id="uploadAudioBtn" class="btn-icon" title="Upload an audio file (.wav, .mp3, .webm, .m4a)" aria-label="Upload audio">
+            📎
+          </button>
+          <input type="file" id="audioFileInput" accept="audio/*" class="hidden" />
           <textarea
             id="messageInput"
             rows="1"
-            placeholder="Share what is on your mind in your own words..."
+            placeholder="Share what is on your mind in your own words, or tap 🎙️ to speak..."
             required
           ></textarea>
+          <button type="button" id="ttsToggleBtn" class="btn-icon" title="Toggle voice read-aloud for replies" aria-label="Toggle voice replies">
+            🔇
+          </button>
           <button type="submit" id="sendBtn" class="btn-primary">Send</button>
         </form>
       </section>
@@ -648,6 +663,6 @@
     </div>
   </div>
 
-  <script src="/static/app.js?v=2.0.2"></script>
+  <script src="/static/app.js?v=2.0.3"></script>
 </body>
 </html>
