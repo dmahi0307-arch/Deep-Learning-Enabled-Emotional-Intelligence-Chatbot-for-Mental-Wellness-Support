@@ -34,6 +34,7 @@ const state = {
   selectedAvatarColor: "#1A3C34",
   ttsEnabled: false,
   voiceSession: null,
+  isSending: false,
 };
 
 const el = (id) => document.getElementById(id);
@@ -195,6 +196,7 @@ function switchView(viewId) {
   el("activeViewTitle").textContent = titles[viewId] || "Solace";
 
   if (viewId === "homeView") loadHomeSanctuary();
+  if (viewId === "chatView") setTimeout(() => el("messageInput")?.focus(), 40);
   if (viewId === "journalView") loadJournalEntries();
   if (viewId === "analyticsView") loadAnalytics();
   if (viewId === "modelView") loadModelInfo();
@@ -477,11 +479,17 @@ function updateCrisisBanner(risk) {
 }
 
 async function sendMessage(text) {
-  const trimmed = text.trim();
-  if (!trimmed) return;
+  const trimmed = String(text ?? "").trim();
+  if (!trimmed || state.isSending) return;
 
-  el("sendBtn").disabled = true;
-  el("messageInput").value = "";
+  state.isSending = true;
+  const sendBtn = el("sendBtn");
+  const input = el("messageInput");
+  const prevBtnText = sendBtn.textContent;
+  sendBtn.disabled = true;
+  sendBtn.textContent = "Sending...";
+  input.value = "";
+  input.style.height = "auto";
 
   try {
     const res = await api("/api/chat", {
@@ -509,9 +517,29 @@ async function sendMessage(text) {
     el("chatMessages").scrollTop = el("chatMessages").scrollHeight;
     speakTextIfEnabled(res.assistant_message.text);
     await loadConversations();
+  } catch (err) {
+    if (!input.value.trim()) input.value = trimmed;
+    setVoiceStatus(`Could not send message: ${err.message}`, {
+      isError: true,
+      hideAfterMs: 6000,
+    });
   } finally {
-    el("sendBtn").disabled = false;
+    state.isSending = false;
+    sendBtn.disabled = false;
+    sendBtn.textContent = prevBtnText;
+    if (el("chatView").classList.contains("active")) {
+      input.focus();
+    }
   }
+}
+
+async function submitChatFromUi() {
+  if (state.isSending) return;
+  if (state.voiceSession) {
+    await stopVoiceCapture({ autoSend: true });
+    return;
+  }
+  await sendMessage(el("messageInput").value);
 }
 
 /* ---- Guided CBT Journal ---- */
@@ -999,7 +1027,7 @@ function mergeAudioChunks(chunks) {
   return merged;
 }
 
-async function transcribeWavBase64(audioBase64) {
+async function transcribeWavBase64(audioBase64, { autoSend = false } = {}) {
   setVoiceStatus("Transcribing audio via Solace Whisper engine...");
   const res = await api("/api/voice/transcribe", {
     method: "POST",
@@ -1010,16 +1038,23 @@ async function transcribeWavBase64(audioBase64) {
     el("messageInput").value = existing ? `${existing} ${res.text}` : res.text;
     state.inputMode = "voice";
     el("messageInput").focus();
-    setVoiceStatus(`Transcribed (${res.duration_seconds}s) via ${res.backend} ✓`, { hideAfterMs: 3500 });
+    if (autoSend) {
+      setVoiceStatus("Voice transcribed — sending...", { hideAfterMs: 1800 });
+      return res;
+    }
+    setVoiceStatus(`Transcribed (${res.duration_seconds}s) via ${res.backend} — press Return or click Send ✓`, {
+      hideAfterMs: 3500,
+    });
   } else {
     setVoiceStatus("No audible speech detected — check that your microphone is unmuted.", {
       isError: true,
       hideAfterMs: 4500,
     });
   }
+  return res;
 }
 
-async function stopVoiceCapture() {
+async function stopVoiceCapture({ autoSend = false } = {}) {
   const session = state.voiceSession;
   if (!session) return;
   state.voiceSession = null;
@@ -1049,39 +1084,68 @@ async function stopVoiceCapture() {
     }
   }
 
-  const speechText = (session.finalTranscript || "").trim();
-  if (speechText && !session.speechErrored) {
-    el("messageInput").value = speechText;
+  const spokenLive = (session.finalTranscript || session.latestTranscript || "").trim();
+  const baseText = (session.baseText || "").trim();
+  const combinedLive = spokenLive
+    ? baseText
+      ? `${baseText} ${spokenLive}`
+      : spokenLive
+    : el("messageInput").value.trim();
+
+  if (spokenLive && !session.speechErrored) {
+    el("messageInput").value = combinedLive;
     state.inputMode = "voice";
     el("messageInput").focus();
-    setVoiceStatus("Voice captured via live speech recognition ✓", { hideAfterMs: 3000 });
+    if (autoSend) {
+      setVoiceStatus("");
+      await sendMessage(combinedLive);
+    } else {
+      setVoiceStatus("Voice captured — press Return or click Send ✓", { hideAfterMs: 3000 });
+    }
+    return;
+  }
+
+  if (!session.hasSpeech && combinedLive) {
+    el("messageInput").value = combinedLive;
+    el("messageInput").focus();
+    if (autoSend) {
+      setVoiceStatus("");
+      await sendMessage(combinedLive);
+    } else {
+      setVoiceStatus("");
+    }
     return;
   }
 
   const merged = mergeAudioChunks(session.chunks);
   if (merged.length < sampleRate * 0.2) {
-    setVoiceStatus("Recording too short — hold mic for at least 1 second while speaking.", {
+    setVoiceStatus("Recording too short — speak clearly while mic is active.", {
       isError: true,
       hideAfterMs: 4000,
     });
+    el("messageInput").focus();
     return;
   }
 
   try {
     const downsampled = resampleFloat32(merged, sampleRate, 16000);
     const wavB64 = encodePcmWavBase64(downsampled, 16000);
-    await transcribeWavBase64(wavB64);
+    const res = await transcribeWavBase64(wavB64, { autoSend });
+    if (autoSend && res?.text) {
+      await sendMessage(el("messageInput").value);
+    }
   } catch (err) {
     setVoiceStatus(`Voice transcription failed: ${err.message}`, {
       isError: true,
       hideAfterMs: 5500,
     });
+    el("messageInput").focus();
   }
 }
 
 async function startVoiceCapture() {
   if (state.voiceSession) {
-    await stopVoiceCapture();
+    await stopVoiceCapture({ autoSend: false });
     return;
   }
 
@@ -1118,6 +1182,7 @@ async function startVoiceCapture() {
   analyser.fftSize = 256;
   const processor = audioCtx.createScriptProcessor(4096, 1, 1);
 
+  const nowStart = performance.now();
   const session = {
     stream,
     audioCtx,
@@ -1127,8 +1192,14 @@ async function startVoiceCapture() {
     chunks: [],
     rafId: null,
     recognition: null,
+    baseText: el("messageInput").value.trim(),
     finalTranscript: "",
+    latestTranscript: "",
     speechErrored: false,
+    startedAt: nowStart,
+    lastSpeechAt: nowStart,
+    hasSpeech: false,
+    silenceStopping: false,
   };
   state.voiceSession = session;
 
@@ -1151,6 +1222,22 @@ async function startVoiceCapture() {
       if (amp > peak) peak = amp;
     }
     el("voiceLevelFill").style.width = `${Math.min(100, Math.round(peak * 220))}%`;
+
+    const now = performance.now();
+    if (peak > 0.06) {
+      session.hasSpeech = true;
+      session.lastSpeechAt = now;
+    } else if (
+      session.hasSpeech &&
+      !session.silenceStopping &&
+      now - session.lastSpeechAt > 1700 &&
+      now - session.startedAt > 1200
+    ) {
+      session.silenceStopping = true;
+      void stopVoiceCapture({ autoSend: true });
+      return;
+    }
+
     session.rafId = requestAnimationFrame(updateMeter);
   };
   updateMeter();
@@ -1172,14 +1259,17 @@ async function startVoiceCapture() {
         }
         session.finalTranscript = finals.trim();
         const combined = `${finals}${interim}`.trim();
+        session.latestTranscript = combined;
         if (combined) {
-          el("messageInput").value = combined;
+          session.hasSpeech = true;
+          session.lastSpeechAt = performance.now();
+          el("messageInput").value = session.baseText ? `${session.baseText} ${combined}` : combined;
           state.inputMode = "voice";
         }
       };
       rec.onerror = (event) => {
-        // If cloud speech service fails (common on Edge/offline), rely cleanly on WAV Whisper fallback on stop
-        if (event.error === "network" || event.error === "service-not-allowed" || event.error === "aborted") {
+        // If cloud speech service fails (common offline / Safari), rely cleanly on WAV Whisper fallback
+        if (event.error !== "no-speech") {
           session.speechErrored = true;
         }
       };
@@ -1192,12 +1282,13 @@ async function startVoiceCapture() {
 
   el("voiceBtn").classList.add("listening");
   el("stopVoiceBtn").classList.remove("hidden");
-  setVoiceStatus("Recording microphone audio... speak clearly, then click Stop & Transcribe.");
+  el("messageInput").focus();
+  setVoiceStatus("Listening... speak naturally (pausing auto-sends, or press Return / Send anytime).");
 }
 
 function setupVoiceInput() {
   el("voiceBtn").addEventListener("click", startVoiceCapture);
-  el("stopVoiceBtn").addEventListener("click", stopVoiceCapture);
+  el("stopVoiceBtn").addEventListener("click", () => stopVoiceCapture({ autoSend: false }));
 
   el("uploadAudioBtn").addEventListener("click", () => el("audioFileInput").click());
   el("audioFileInput").addEventListener("change", async (e) => {
@@ -1332,14 +1423,35 @@ function bindAppEvents() {
 
   el("chatForm").addEventListener("submit", async (e) => {
     e.preventDefault();
-    await sendMessage(el("messageInput").value);
+    await submitChatFromUi();
   });
 
-  el("messageInput").addEventListener("keydown", async (e) => {
-    if (e.key === "Enter" && !e.shiftKey) {
+  const handleChatEnterKey = async (e) => {
+    const isEnter = e.key === "Enter" || e.code === "Enter" || e.code === "NumpadEnter" || e.keyCode === 13;
+    if (!isEnter || e.shiftKey || e.isComposing) return;
+    if (!el("chatView").classList.contains("active")) return;
+    if (!el("moodModal").classList.contains("hidden")) return;
+
+    const activeEl = document.activeElement;
+    const inInput = activeEl === el("messageInput");
+    const inComposerCtrl = Boolean(activeEl && activeEl.closest && activeEl.closest("#chatForm"));
+    const hasPendingChat = Boolean(el("messageInput").value.trim() || state.voiceSession);
+
+    if (inInput || (hasPendingChat && (inComposerCtrl || activeEl === document.body))) {
       e.preventDefault();
-      await sendMessage(el("messageInput").value);
+      await submitChatFromUi();
     }
+  };
+
+  el("messageInput").addEventListener("keydown", handleChatEnterKey);
+  el("messageInput").addEventListener("input", () => {
+    const box = el("messageInput");
+    box.style.height = "auto";
+    box.style.height = `${Math.min(120, box.scrollHeight)}px`;
+  });
+  document.addEventListener("keydown", (e) => {
+    if (e.target === el("messageInput")) return;
+    void handleChatEnterKey(e);
   });
 
   document.querySelectorAll(".chip-prompt").forEach((chip) => {
